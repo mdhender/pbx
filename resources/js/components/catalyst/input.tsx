@@ -22,9 +22,21 @@ export function InputGroup({ children }: React.ComponentPropsWithoutRef<'span'>)
 const dateTypes = ['date', 'datetime-local', 'month', 'time', 'week'] as const;
 type DateType = (typeof dateTypes)[number];
 
+// Opt out of password-manager autofill unless the caller explicitly requests
+// an autocomplete token (e.g. email, current-password, new-password).
+const noPasswordManagerProps = {
+    autoComplete: 'off',
+    'data-1p-ignore': true,
+    'data-lpignore': 'true',
+    'data-bwignore': 'true',
+    'data-protonpass-ignore': 'true',
+    'data-form-type': 'other',
+} as const;
+
 export const Input = forwardRef(function Input(
     {
         className,
+        autoComplete,
         ...props
     }: {
         className?: string;
@@ -32,6 +44,7 @@ export const Input = forwardRef(function Input(
     } & Omit<Headless.InputProps, 'as' | 'className'>,
     ref: React.ForwardedRef<HTMLInputElement>,
 ) {
+    const autofillProps = !autoComplete || autoComplete === 'off' ? noPasswordManagerProps : { autoComplete };
     return (
         <span
             data-slot="control"
@@ -51,6 +64,7 @@ export const Input = forwardRef(function Input(
         >
             <Headless.Input
                 ref={ref}
+                {...autofillProps}
                 {...props}
                 className={clsx([
                     // Date classes
