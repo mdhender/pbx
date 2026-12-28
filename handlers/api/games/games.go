@@ -24,15 +24,34 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	games := make([]models.Game, 0, len(memberships))
+	gameIDs := make([]int64, 0, len(memberships))
 	for _, m := range memberships {
 		if m.Game == nil || !m.Game.Active() {
 			continue
 		}
-		if auth.TokenCan(r, "game:*") || auth.TokenCan(r, fmt.Sprintf("game:%d", m.Game.ID)) {
-			games = append(games, *m.Game)
+		gameIDs = append(gameIDs, m.Game.ID)
+	}
+
+	instances := make([]models.GameInstance, 0)
+	if len(gameIDs) > 0 {
+		all, err := model.Query[models.GameInstance]().
+			WhereIn("game_id", gameIDs).
+			WhereEq("status", models.GameStatusActive).
+			With("game").
+			OrderBy("game_id").
+			OrderBy("name").
+			Get(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+		for _, inst := range all {
+			if auth.TokenCan(r, "game:*") ||
+				auth.TokenCan(r, fmt.Sprintf("game:%d", inst.GameID)) ||
+				auth.TokenCan(r, fmt.Sprintf("instance:%d", inst.ID)) {
+				instances = append(instances, inst)
+			}
 		}
 	}
 
-	return web.JSON(map[string]any{"data": games})
+	return web.JSON(map[string]any{"data": instances})
 }

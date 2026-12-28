@@ -35,11 +35,37 @@ func ManageGame(game *models.Game) auth.Ability[models.User] {
 	}
 }
 
-// PlayGame grants access to active or retired players of the game.
-func PlayGame(game *models.Game) auth.Ability[models.User] {
+// ManageInstance grants access to active gamemasters of the instance's parent
+// game. API tokens may be scoped to "game:*", "game:<game_id>", or
+// "instance:<instance_id>".
+func ManageInstance(instance *models.GameInstance) auth.Ability[models.User] {
+	return func(ctx context.Context, user *models.User) error {
+		scopeOK := auth.TokenCanFor(ctx, user, "game:*") ||
+			auth.TokenCanFor(ctx, user, fmt.Sprintf("game:%d", instance.GameID)) ||
+			auth.TokenCanFor(ctx, user, fmt.Sprintf("instance:%d", instance.ID))
+		if !scopeOK {
+			return auth.Deny("This API token is not scoped for this game instance.")
+		}
+
+		isGM, err := model.Query[models.Membership]().
+			WhereEq("game_id", instance.GameID).
+			WhereEq("user_id", user.ID).
+			WhereEq("role", models.MembershipRoleGamemaster).
+			WhereEq("status", models.MembershipStatusActive).
+			Exists(ctx)
+		if err != nil {
+			return err
+		}
+
+		return auth.Allow(isGM)
+	}
+}
+
+// PlayInstance grants access to active or retired players of the instance.
+func PlayInstance(instance *models.GameInstance) auth.Ability[models.User] {
 	return func(ctx context.Context, user *models.User) error {
 		isPlayer, err := model.Query[models.Membership]().
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("user_id", user.ID).
 			WhereEq("role", models.MembershipRolePlayer).
 			Exists(ctx)
@@ -51,15 +77,15 @@ func PlayGame(game *models.Game) auth.Ability[models.User] {
 	}
 }
 
-// SubmitOrders grants order submission access to active players in active games.
-func SubmitOrders(game *models.Game) auth.Ability[models.User] {
+// SubmitOrders grants order submission access to active players in active instances.
+func SubmitOrders(instance *models.GameInstance) auth.Ability[models.User] {
 	return func(ctx context.Context, user *models.User) error {
-		if !game.Active() {
-			return auth.Deny("This game is archived and cannot be changed.")
+		if !instance.Active() {
+			return auth.Deny("This game instance is archived and cannot be changed.")
 		}
 
 		isActivePlayer, err := model.Query[models.Membership]().
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("user_id", user.ID).
 			WhereEq("role", models.MembershipRolePlayer).
 			WhereEq("status", models.MembershipStatusActive).

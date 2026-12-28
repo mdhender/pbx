@@ -9,7 +9,7 @@ import { Select } from '@/components/catalyst/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/catalyst/table';
 import { Code, Text } from '@/components/catalyst/text';
 import GmLayout from '@/layouts/GmLayout';
-import type { Game } from '@/types';
+import type { GameInstance } from '@/types';
 
 type Position = {
     id: number;
@@ -27,7 +27,7 @@ type AssignmentHistoryRow = {
 };
 
 type PositionEditProps = {
-    game: Game;
+    game: GameInstance;
     position: Position;
     history: AssignmentHistoryRow[];
 };

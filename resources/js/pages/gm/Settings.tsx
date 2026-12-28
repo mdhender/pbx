@@ -2,14 +2,15 @@ import { Form, Head } from '@inertiajs/react';
 import { Button } from '@/components/catalyst/button';
 import { Checkbox, CheckboxField } from '@/components/catalyst/checkbox';
 import { Divider } from '@/components/catalyst/divider';
-import { Description, Label } from '@/components/catalyst/fieldset';
+import { Description, Field, Label } from '@/components/catalyst/fieldset';
 import { Subheading } from '@/components/catalyst/heading';
+import { Select } from '@/components/catalyst/select';
 import { Text } from '@/components/catalyst/text';
 import GmLayout from '@/layouts/GmLayout';
-import type { Game } from '@/types';
+import type { GameInstance } from '@/types';
 
 type SettingsProps = {
-    game: Game;
+    game: GameInstance;
 };
 
 export default function Settings({ game }: SettingsProps) {
@@ -27,7 +28,7 @@ export default function Settings({ game }: SettingsProps) {
                                     while the turn remains open.
                                 </Text>
                             </div>
-                            <div>
+                            <div className="space-y-6">
                                 <CheckboxField>
                                     <Checkbox
                                         name="accept_late_orders"
@@ -41,17 +42,26 @@ export default function Settings({ game }: SettingsProps) {
                                         passes.
                                     </Description>
                                 </CheckboxField>
+
+                                <Field>
+                                    <Label>Instance status</Label>
+                                    <Select name="status" defaultValue={game.status}>
+                                        <option value="active">Active</option>
+                                        <option value="archived">Archived</option>
+                                    </Select>
+                                    <Description>
+                                        Archived instances become read-only for gamemasters and players.
+                                    </Description>
+                                </Field>
                             </div>
                         </section>
 
                         <Divider className="my-8" soft />
 
                         <div className="flex justify-end">
-                            {game.status === 'active' && (
-                                <Button type="submit" disabled={processing}>
-                                    {processing ? 'Saving...' : 'Save settings'}
-                                </Button>
-                            )}
+                            <Button type="submit" disabled={processing}>
+                                {processing ? 'Saving...' : 'Save settings'}
+                            </Button>
                         </div>
                     </>
                 )}

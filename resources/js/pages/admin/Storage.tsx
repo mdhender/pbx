@@ -12,6 +12,7 @@ import AppLayout from '@/layouts/AppLayout';
 
 type GameStorageRow = {
     id: number;
+    game_name: string;
     name: string;
     slug: string;
     used_bytes: number;
@@ -81,11 +82,11 @@ export default function Storage({
 
             <Divider className="my-8" soft />
 
-            <Subheading>Per-game quotas</Subheading>
+            <Subheading>Per-instance quotas</Subheading>
             <Table className="mt-4">
                 <TableHead>
                     <TableRow>
-                        <TableHeader>Game</TableHeader>
+                        <TableHeader>Instance</TableHeader>
                         <TableHeader>Slug</TableHeader>
                         <TableHeader>Used</TableHeader>
                         <TableHeader>Quota</TableHeader>
@@ -95,7 +96,9 @@ export default function Storage({
                 <TableBody>
                     {games.map((g) => (
                         <TableRow key={g.id}>
-                            <TableCell className="font-medium">{g.name}</TableCell>
+                            <TableCell className="font-medium">
+                                {g.game_name ? `${g.game_name} · ${g.name}` : g.name}
+                            </TableCell>
                             <TableCell>
                                 <Code>{g.slug}</Code>
                             </TableCell>

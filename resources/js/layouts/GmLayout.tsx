@@ -5,10 +5,10 @@ import { Heading } from '@/components/catalyst/heading';
 import { Link } from '@/components/catalyst/link';
 import { Code } from '@/components/catalyst/text';
 import AppLayout from '@/layouts/AppLayout';
-import type { Game, SharedProps } from '@/types';
+import type { GameInstance, SharedProps } from '@/types';
 
 type GmLayoutProps = {
-    game: Game;
+    game: GameInstance;
     children: ReactNode;
 };
 
@@ -33,12 +33,12 @@ export default function GmLayout({ game, children }: GmLayoutProps) {
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <div className="flex items-center gap-3">
-                        <Heading>{game.name}</Heading>
+                        <Heading>{game.game ? `${game.game.name} · ${game.name}` : game.name}</Heading>
                         <Badge color="purple">Gamemaster</Badge>
                         {game.status === 'archived' && <Badge color="zinc">Archived</Badge>}
                     </div>
                     <div className="mt-1">
-                        <Code>{game.slug}</Code>
+                        <Code>{game.game ? `${game.game.slug}/${game.slug}` : game.slug}</Code>
                     </div>
                 </div>
             </div>

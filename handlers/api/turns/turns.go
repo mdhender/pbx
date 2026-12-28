@@ -52,16 +52,16 @@ func (f *PublishTurn) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
 	turns, err := model.Query[models.Turn]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		OrderByDesc("sequence").
 		Get(r)
 	if err != nil {
@@ -72,24 +72,23 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Show(r *web.Request) *web.Response {
-	game, turn, resp := loadGameAndTurn(r)
+	_, turn, resp := loadInstanceAndTurn(r)
 	if resp != nil {
 		return resp
 	}
-	_ = game
 	return web.JSON(map[string]any{"data": turn})
 }
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("game", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("game", "This game instance is archived and cannot be changed.")
 	}
 
 	form, err := r.Validate[CreateTurn]()
@@ -104,21 +103,21 @@ func Store(r *web.Request) *web.Response {
 	actor := models.CurrentUser(r)
 	var turn models.Turn
 	err = db.Transaction(r, func(ctx context.Context) error {
-		seq, err := models.NextTurnSequence(ctx, game.ID)
+		seq, err := models.NextTurnSequence(ctx, instance.ID)
 		if err != nil {
 			return err
 		}
 		turn = models.Turn{
-			GameID:     game.ID,
-			Sequence:   seq,
-			Label:      form.Label,
-			State:      models.TurnStateDraft,
-			DeadlineAt: deadline,
+			GameInstanceID: instance.ID,
+			Sequence:       seq,
+			Label:          form.Label,
+			State:          models.TurnStateDraft,
+			DeadlineAt:     deadline,
 		}
 		if err := model.Create(ctx, &turn); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.create", "turn", &turn.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.create", "turn", &turn.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -128,26 +127,26 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Open(r *web.Request) *web.Response {
-	game, turn, resp := loadGameAndTurn(r)
+	instance, turn, resp := loadInstanceAndTurn(r)
 	if resp != nil {
 		return resp
 	}
-	if !game.Active() {
-		return web.Invalid("game", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("game", "This game instance is archived and cannot be changed.")
 	}
 	if turn.State != models.TurnStateDraft {
 		return web.Invalid("state", "Only draft turns can be opened.")
 	}
 
 	alreadyOpen, err := model.Query[models.Turn]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("state", models.TurnStateOpen).
 		Exists(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if alreadyOpen {
-		return web.Invalid("state", "Another turn is already open for this game.")
+		return web.Invalid("state", "Another turn is already open for this instance.")
 	}
 
 	actor := models.CurrentUser(r)
@@ -158,7 +157,7 @@ func Open(r *web.Request) *web.Response {
 		if err := model.Save(ctx, &turn); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.open", "turn", &turn.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.open", "turn", &turn.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -168,12 +167,12 @@ func Open(r *web.Request) *web.Response {
 }
 
 func Lock(r *web.Request) *web.Response {
-	game, turn, resp := loadGameAndTurn(r)
+	instance, turn, resp := loadInstanceAndTurn(r)
 	if resp != nil {
 		return resp
 	}
-	if !game.Active() {
-		return web.Invalid("game", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("game", "This game instance is archived and cannot be changed.")
 	}
 	if turn.State != models.TurnStateOpen {
 		return web.Invalid("state", "Only open turns can be locked.")
@@ -194,7 +193,7 @@ func Lock(r *web.Request) *web.Response {
 			Update(ctx, db.Values{"present_at_lock": true, "updated_at": now}); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.lock", "turn", &turn.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.lock", "turn", &turn.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -204,12 +203,12 @@ func Lock(r *web.Request) *web.Response {
 }
 
 func Reopen(r *web.Request) *web.Response {
-	game, turn, resp := loadGameAndTurn(r)
+	instance, turn, resp := loadInstanceAndTurn(r)
 	if resp != nil {
 		return resp
 	}
-	if !game.Active() {
-		return web.Invalid("game", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("game", "This game instance is archived and cannot be changed.")
 	}
 	if turn.State != models.TurnStateLocked {
 		return web.Invalid("state", "Only locked turns can be reopened.")
@@ -221,14 +220,14 @@ func Reopen(r *web.Request) *web.Response {
 	}
 
 	alreadyOpen, err := model.Query[models.Turn]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("state", models.TurnStateOpen).
 		Exists(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if alreadyOpen {
-		return web.Invalid("state", "Another turn is already open for this game.")
+		return web.Invalid("state", "Another turn is already open for this instance.")
 	}
 
 	actor := models.CurrentUser(r)
@@ -238,7 +237,7 @@ func Reopen(r *web.Request) *web.Response {
 		if err := model.Save(ctx, &turn); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.reopen", "turn", &turn.ID, map[string]string{
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.reopen", "turn", &turn.ID, map[string]string{
 			"reason": form.Reason,
 		})
 	})
@@ -250,12 +249,12 @@ func Reopen(r *web.Request) *web.Response {
 }
 
 func Publish(r *web.Request) *web.Response {
-	game, turn, resp := loadGameAndTurn(r)
+	instance, turn, resp := loadInstanceAndTurn(r)
 	if resp != nil {
 		return resp
 	}
-	if !game.Active() {
-		return web.Invalid("game", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("game", "This game instance is archived and cannot be changed.")
 	}
 	if turn.State != models.TurnStateLocked {
 		return web.Invalid("state", "Only locked turns can be published.")
@@ -272,14 +271,14 @@ func Publish(r *web.Request) *web.Response {
 
 	if form.OpenNext {
 		alreadyOpen, err := model.Query[models.Turn]().
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("state", models.TurnStateOpen).
 			Exists(r)
 		if err != nil {
 			return web.Fail(err)
 		}
 		if alreadyOpen {
-			return web.Invalid("open_next", "Another turn is already open for this game.")
+			return web.Invalid("open_next", "Another turn is already open for this instance.")
 		}
 	}
 
@@ -300,12 +299,12 @@ func Publish(r *web.Request) *web.Response {
 			Update(ctx, db.Values{"published_at": now, "updated_at": now}); err != nil {
 			return err
 		}
-		if err := models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.publish", "turn", &turn.ID, nil); err != nil {
+		if err := models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.publish", "turn", &turn.ID, nil); err != nil {
 			return err
 		}
 
 		if form.OpenNext {
-			seq, err := models.NextTurnSequence(ctx, game.ID)
+			seq, err := models.NextTurnSequence(ctx, instance.ID)
 			if err != nil {
 				return err
 			}
@@ -314,12 +313,12 @@ func Publish(r *web.Request) *web.Response {
 				label = strings.TrimSpace(*form.NextLabel)
 			}
 			created := models.Turn{
-				GameID:     game.ID,
-				Sequence:   seq,
-				Label:      label,
-				State:      models.TurnStateOpen,
-				DeadlineAt: nextDeadline,
-				OpenedAt:   &now,
+				GameInstanceID: instance.ID,
+				Sequence:       seq,
+				Label:          label,
+				State:          models.TurnStateOpen,
+				DeadlineAt:     nextDeadline,
+				OpenedAt:       &now,
 			}
 			if err := model.Create(ctx, &created); err != nil {
 				return err
@@ -340,12 +339,12 @@ func Publish(r *web.Request) *web.Response {
 }
 
 func Archive(r *web.Request) *web.Response {
-	game, turn, resp := loadGameAndTurn(r)
+	instance, turn, resp := loadInstanceAndTurn(r)
 	if resp != nil {
 		return resp
 	}
-	if !game.Active() {
-		return web.Invalid("game", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("game", "This game instance is archived and cannot be changed.")
 	}
 	if turn.State != models.TurnStatePublished {
 		return web.Invalid("state", "Only published turns can be archived.")
@@ -359,7 +358,7 @@ func Archive(r *web.Request) *web.Response {
 		if err := model.Save(ctx, &turn); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.archive", "turn", &turn.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.archive", "turn", &turn.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -368,20 +367,20 @@ func Archive(r *web.Request) *web.Response {
 	return web.JSON(map[string]any{"data": turn})
 }
 
-func loadGameAndTurn(r *web.Request) (models.Game, models.Turn, *web.Response) {
-	game, err := model.FromRoute[models.Game](r)
+func loadInstanceAndTurn(r *web.Request) (models.GameInstance, models.Turn, *web.Response) {
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
-		return models.Game{}, models.Turn{}, web.Fail(err)
+		return models.GameInstance{}, models.Turn{}, web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
-		return models.Game{}, models.Turn{}, web.Fail(err)
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
+		return models.GameInstance{}, models.Turn{}, web.Fail(err)
 	}
 	turn, err := model.FromRoute[models.Turn](r)
 	if err != nil {
-		return models.Game{}, models.Turn{}, web.Fail(err)
+		return models.GameInstance{}, models.Turn{}, web.Fail(err)
 	}
-	if turn.GameID != game.ID {
-		return models.Game{}, models.Turn{}, web.Abort(http.StatusNotFound)
+	if turn.GameInstanceID != instance.ID {
+		return models.GameInstance{}, models.Turn{}, web.Abort(http.StatusNotFound)
 	}
-	return game, turn, nil
+	return instance, turn, nil
 }

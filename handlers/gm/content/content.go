@@ -22,16 +22,16 @@ type UploadContentForm struct {
 }
 
 func Index(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
 	resources, err := model.Query[models.GameFile]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("category", models.FileCategoryResource).
 		WhereNull("deleted_at").
 		OrderBy("original_name").
@@ -41,7 +41,7 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	working, err := model.Query[models.GameFile]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("category", models.FileCategoryGMWorking).
 		WhereNull("deleted_at").
 		OrderBy("original_name").
@@ -51,7 +51,7 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("gm/Content", inertia.Props{
-		"game":      game,
+		"game":      instance,
 		"resources": resources,
 		"working":   working,
 	})
@@ -74,15 +74,15 @@ func DestroyWorking(r *web.Request) *web.Response {
 }
 
 func storeCategory(r *web.Request, category, action, successMsg string) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("files", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("files", "This game instance is archived and cannot be changed.")
 	}
 
 	form, err := r.Bind[UploadContentForm]()
@@ -122,7 +122,7 @@ func storeCategory(r *web.Request, category, action, successMsg string) *web.Res
 		items = append(items, pending{name: name, contentType: u.ContentType(), data: data})
 	}
 
-	if err := models.CheckGameQuota(r, &game, totalBytes); err != nil {
+	if err := models.CheckInstanceQuota(r, &instance, totalBytes); err != nil {
 		return web.Invalid("files", err.Error())
 	}
 
@@ -132,13 +132,13 @@ func storeCategory(r *web.Request, category, action, successMsg string) *web.Res
 
 	err = db.Transaction(r, func(ctx context.Context) error {
 		for _, item := range items {
-			key, digest, err := models.StoreBlob(ctx, game.ID, item.data)
+			key, digest, err := models.StoreBlob(ctx, instance.ID, item.data)
 			if err != nil {
 				return err
 			}
 
 			existing, err := model.Query[models.GameFile]().
-				WhereEq("game_id", game.ID).
+				WhereEq("game_instance_id", instance.ID).
 				WhereEq("category", category).
 				WhereEq("original_name", item.name).
 				WhereNull("deleted_at").
@@ -159,7 +159,7 @@ func storeCategory(r *web.Request, category, action, successMsg string) *web.Res
 			}
 
 			gf := models.GameFile{
-				GameID:         game.ID,
+				GameInstanceID: instance.ID,
 				Category:       category,
 				UploadedBy:     actor.ID,
 				StorageKey:     key,
@@ -173,7 +173,7 @@ func storeCategory(r *web.Request, category, action, successMsg string) *web.Res
 			if err := model.Create(ctx, &gf); err != nil {
 				return err
 			}
-			if err := models.RecordAudit(ctx, &actor.ID, &game.ID, action, "game_file", &gf.ID, nil); err != nil {
+			if err := models.RecordAudit(ctx, &actor.ID, &instance.GameID, action, "game_file", &gf.ID, nil); err != nil {
 				return err
 			}
 		}
@@ -184,26 +184,26 @@ func storeCategory(r *web.Request, category, action, successMsg string) *web.Res
 	}
 
 	inertia.Flash(r, "status", successMsg)
-	return web.RedirectRoute("gm.content.index", &game)
+	return web.RedirectRoute("gm.content.index", &instance)
 }
 
 func destroyCategory(r *web.Request, category, action, successMsg string) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("file", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("file", "This game instance is archived and cannot be changed.")
 	}
 
 	gf, err := model.FromRoute[models.GameFile](r, "file")
 	if err != nil {
 		return web.Fail(err)
 	}
-	if gf.GameID != game.ID || gf.Category != category || gf.DeletedAt != nil {
+	if gf.GameInstanceID != instance.ID || gf.Category != category || gf.DeletedAt != nil {
 		return web.Abort(http.StatusNotFound)
 	}
 
@@ -214,12 +214,12 @@ func destroyCategory(r *web.Request, category, action, successMsg string) *web.R
 		if err := model.Save(ctx, &gf); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, action, "game_file", &gf.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, action, "game_file", &gf.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	inertia.Flash(r, "status", successMsg)
-	return web.RedirectRoute("gm.content.index", &game)
+	return web.RedirectRoute("gm.content.index", &instance)
 }

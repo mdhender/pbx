@@ -14,16 +14,16 @@ import (
 )
 
 func Index(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.PlayGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.PlayInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
 	files, err := model.Query[models.GameFile]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("category", models.FileCategoryResource).
 		WhereNull("deleted_at").
 		OrderBy("original_name").
@@ -33,17 +33,17 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("games/Resources", inertia.Props{
-		"game":      game,
+		"game":      instance,
 		"resources": files,
 	})
 }
 
 func Show(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.PlayGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.PlayInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -51,7 +51,7 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if gf.GameID != game.ID || gf.Category != models.FileCategoryResource || gf.DeletedAt != nil || gf.PurgedAt != nil {
+	if gf.GameInstanceID != instance.ID || gf.Category != models.FileCategoryResource || gf.DeletedAt != nil || gf.PurgedAt != nil {
 		return web.Abort(http.StatusNotFound)
 	}
 

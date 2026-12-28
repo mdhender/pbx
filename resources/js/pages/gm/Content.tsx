@@ -6,10 +6,10 @@ import { Subheading } from '@/components/catalyst/heading';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/catalyst/table';
 import { Text } from '@/components/catalyst/text';
 import GmLayout from '@/layouts/GmLayout';
-import type { Game, GameFile } from '@/types';
+import type { GameFile, GameInstance } from '@/types';
 
 type ContentProps = {
-    game: Game;
+    game: GameInstance;
     resources: GameFile[];
     working: GameFile[];
 };

@@ -38,11 +38,11 @@ type orderManifest struct {
 }
 
 func Download(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -50,12 +50,12 @@ func Download(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID {
+	if turn.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 
 	orders, err := model.Query[models.GameFile]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("turn_id", turn.ID).
 		WhereEq("category", models.FileCategoryOrder).
 		WhereNull("deleted_at").
@@ -71,7 +71,7 @@ func Download(r *web.Request) *web.Response {
 	zw := zip.NewWriter(&buf)
 
 	manifest := orderManifest{
-		GameSlug:   game.Slug,
+		GameSlug:   instance.FullSlug(),
 		TurnLabel:  turn.Label,
 		TurnState:  turn.State,
 		ExportedAt: date.Now(r).UTC().Format(time.RFC3339),
@@ -121,7 +121,7 @@ func Download(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	filename := fmt.Sprintf("%s-turn-%s-orders.zip", game.Slug, turn.Label)
+	filename := fmt.Sprintf("%s-turn-%s-orders.zip", instance.FullSlug(), turn.Label)
 	return web.Text(buf.String()).
 		WithHeader("Content-Type", "application/zip").
 		WithHeader("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))

@@ -5,10 +5,10 @@ import { Divider } from '@/components/catalyst/divider';
 import { Subheading } from '@/components/catalyst/heading';
 import { Text } from '@/components/catalyst/text';
 import GmLayout from '@/layouts/GmLayout';
-import type { Game, Turn } from '@/types';
+import type { GameInstance, Turn } from '@/types';
 
 type DashboardProps = {
-    game: Game;
+    game: GameInstance;
     current_turn: Turn | null;
     stats: {
         total_turns: number;

@@ -24,6 +24,7 @@ export default function Index({ games }: IndexProps) {
                     <TableRow>
                         <TableHeader>Name</TableHeader>
                         <TableHeader>Slug</TableHeader>
+                        <TableHeader>Instances</TableHeader>
                         <TableHeader>Status</TableHeader>
                         <TableHeader>Created</TableHeader>
                         <TableHeader className="text-right">Action</TableHeader>
@@ -32,7 +33,7 @@ export default function Index({ games }: IndexProps) {
                 <TableBody>
                     {games.length === 0 ? (
                         <TableRow>
-                            <TableCell colSpan={5} className="text-zinc-500">
+                            <TableCell colSpan={6} className="text-zinc-500">
                                 No games created yet.
                             </TableCell>
                         </TableRow>
@@ -43,6 +44,7 @@ export default function Index({ games }: IndexProps) {
                                 <TableCell>
                                     <Code>{game.slug}</Code>
                                 </TableCell>
+                                <TableCell className="text-zinc-500">{game.instances?.length ?? 0}</TableCell>
                                 <TableCell>
                                     <Badge color={game.status === 'active' ? 'emerald' : 'zinc'}>
                                         {game.status === 'active' ? 'Active' : 'Archived'}

@@ -32,22 +32,22 @@ func (f *PublishTurn) Rules() validation.Rules {
 }
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("turn", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("turn", "This game instance is archived and cannot be changed.")
 	}
 
 	turn, err := model.FromRoute[models.Turn](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID {
+	if turn.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 	if turn.State != models.TurnStateLocked {
@@ -66,14 +66,14 @@ func Store(r *web.Request) *web.Response {
 
 	if form.OpenNext {
 		alreadyOpen, err := model.Query[models.Turn]().
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("state", models.TurnStateOpen).
 			Exists(r)
 		if err != nil {
 			return web.Fail(err)
 		}
 		if alreadyOpen {
-			return web.Invalid("open_next", "Another turn is already open for this game.")
+			return web.Invalid("open_next", "Another turn is already open for this instance.")
 		}
 	}
 
@@ -94,12 +94,12 @@ func Store(r *web.Request) *web.Response {
 			Update(ctx, db.Values{"published_at": now, "updated_at": now}); err != nil {
 			return err
 		}
-		if err := models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.publish", "turn", &turn.ID, nil); err != nil {
+		if err := models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.publish", "turn", &turn.ID, nil); err != nil {
 			return err
 		}
 
 		if form.OpenNext {
-			seq, err := models.NextTurnSequence(ctx, game.ID)
+			seq, err := models.NextTurnSequence(ctx, instance.ID)
 			if err != nil {
 				return err
 			}
@@ -108,20 +108,20 @@ func Store(r *web.Request) *web.Response {
 				label = strings.TrimSpace(*form.NextLabel)
 			}
 			created := models.Turn{
-				GameID:     game.ID,
-				Sequence:   seq,
-				Label:      label,
-				State:      models.TurnStateOpen,
-				DeadlineAt: nextDeadline,
-				OpenedAt:   &now,
+				GameInstanceID: instance.ID,
+				Sequence:       seq,
+				Label:          label,
+				State:          models.TurnStateOpen,
+				DeadlineAt:     nextDeadline,
+				OpenedAt:       &now,
 			}
 			if err := model.Create(ctx, &created); err != nil {
 				return err
 			}
-			if err := models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.create", "turn", &created.ID, nil); err != nil {
+			if err := models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.create", "turn", &created.ID, nil); err != nil {
 				return err
 			}
-			if err := models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.open", "turn", &created.ID, nil); err != nil {
+			if err := models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.open", "turn", &created.ID, nil); err != nil {
 				return err
 			}
 			nextTurn = &created
@@ -134,9 +134,9 @@ func Store(r *web.Request) *web.Response {
 
 	if nextTurn != nil {
 		inertia.Flash(r, "status", "Turn results have been published and the next turn is now open.")
-		return web.RedirectRoute("gm.turns.show", &game, nextTurn)
+		return web.RedirectRoute("gm.turns.show", &instance, nextTurn)
 	}
 
 	inertia.Flash(r, "status", "Turn results have been published.")
-	return web.RedirectRoute("gm.turns.show", &game, &turn)
+	return web.RedirectRoute("gm.turns.show", &instance, &turn)
 }

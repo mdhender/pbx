@@ -17,9 +17,10 @@ type Invitation struct {
 	ID         int64      `json:"id"`
 	TokenHash  string     `json:"-"`
 	Email      string     `json:"email"`
-	SiteRole   *string    `json:"site_role"`
-	GameID     *int64     `json:"game_id"`
-	Role       *string    `json:"role"`
+	SiteRole       *string    `json:"site_role"`
+	GameID         *int64     `json:"game_id"`
+	GameInstanceID *int64     `json:"game_instance_id"`
+	Role           *string    `json:"role"`
 	PositionID *int64     `json:"position_id"`
 	InvitedBy  *int64     `json:"invited_by"`
 	ExpiresAt  time.Time  `json:"expires_at"`
@@ -51,7 +52,7 @@ func (i Invitation) Scope() string {
 	if i.SiteRole != nil && *i.SiteRole == RoleAdministrator {
 		return "Site administrator"
 	}
-	if i.GameID == nil {
+	if i.GameID == nil && i.GameInstanceID == nil {
 		return "Site"
 	}
 	if i.Role != nil && *i.Role == "gamemaster" {

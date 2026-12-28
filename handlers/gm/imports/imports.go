@@ -37,22 +37,22 @@ type ImportZipForm struct {
 }
 
 func StoreFile(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("files", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("files", "This game instance is archived and cannot be changed.")
 	}
 
 	turn, err := model.FromRoute[models.Turn](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID {
+	if turn.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 	if turn.State != models.TurnStateLocked {
@@ -74,7 +74,7 @@ func StoreFile(r *web.Request) *web.Response {
 	if form.Category == models.FileCategoryPrivateReport {
 		exists, err := model.Query[models.Position]().
 			WhereEq("id", form.PositionID).
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("status", models.PositionStatusActive).
 			Exists(r)
 		if err != nil {
@@ -116,7 +116,7 @@ func StoreFile(r *web.Request) *web.Response {
 		items = append(items, pending{name: name, contentType: u.ContentType(), data: data})
 	}
 
-	if err := models.CheckGameQuota(r, &game, totalBytes); err != nil {
+	if err := models.CheckInstanceQuota(r, &instance, totalBytes); err != nil {
 		return web.Invalid("files", err.Error())
 	}
 
@@ -126,13 +126,13 @@ func StoreFile(r *web.Request) *web.Response {
 
 	err = db.Transaction(r, func(ctx context.Context) error {
 		for _, item := range items {
-			key, digest, err := models.StoreBlob(ctx, game.ID, item.data)
+			key, digest, err := models.StoreBlob(ctx, instance.ID, item.data)
 			if err != nil {
 				return err
 			}
 
 			q := model.Query[models.GameFile]().
-				WhereEq("game_id", game.ID).
+				WhereEq("game_instance_id", instance.ID).
 				WhereEq("turn_id", turn.ID).
 				WhereEq("category", form.Category).
 				WhereEq("original_name", item.name).
@@ -160,7 +160,7 @@ func StoreFile(r *web.Request) *web.Response {
 			}
 
 			gf := models.GameFile{
-				GameID:         game.ID,
+				GameInstanceID: instance.ID,
 				TurnID:         &turn.ID,
 				PositionID:     posID,
 				Category:       form.Category,
@@ -177,7 +177,7 @@ func StoreFile(r *web.Request) *web.Response {
 				return err
 			}
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "report.stage", "turn", &turn.ID, map[string]int{
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "report.stage", "turn", &turn.ID, map[string]int{
 			"count": len(items),
 		})
 	})
@@ -186,28 +186,28 @@ func StoreFile(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "status", "Report files have been staged. Players cannot see them until you publish the turn.")
-	return web.RedirectRoute("gm.turns.show", &game, &turn)
+	return web.RedirectRoute("gm.turns.show", &instance, &turn)
 }
 
 // StoreZip validates and stages a report ZIP archive with entries under
 // "private/<position_identifier>/<filename>" and/or "shared/<filename>".
 func StoreZip(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("archive", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("archive", "This game instance is archived and cannot be changed.")
 	}
 
 	turn, err := model.FromRoute[models.Turn](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID {
+	if turn.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 	if turn.State != models.TurnStateLocked {
@@ -241,7 +241,7 @@ func StoreZip(r *web.Request) *web.Response {
 	}
 
 	positions, err := model.Query[models.Position]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("status", models.PositionStatusActive).
 		Get(r)
 	if err != nil {
@@ -324,7 +324,7 @@ func StoreZip(r *web.Request) *web.Response {
 	if len(entries) == 0 {
 		return web.Invalid("archive", "The ZIP archive contained no report files to import.")
 	}
-	if err := models.CheckGameQuota(r, &game, totalUncompressed); err != nil {
+	if err := models.CheckInstanceQuota(r, &instance, totalUncompressed); err != nil {
 		return web.Invalid("archive", err.Error())
 	}
 
@@ -334,13 +334,13 @@ func StoreZip(r *web.Request) *web.Response {
 
 	err = db.Transaction(r, func(ctx context.Context) error {
 		for _, e := range entries {
-			key, digest, err := models.StoreBlob(ctx, game.ID, e.data)
+			key, digest, err := models.StoreBlob(ctx, instance.ID, e.data)
 			if err != nil {
 				return err
 			}
 
 			q := model.Query[models.GameFile]().
-				WhereEq("game_id", game.ID).
+				WhereEq("game_instance_id", instance.ID).
 				WhereEq("turn_id", turn.ID).
 				WhereEq("category", e.category).
 				WhereEq("original_name", e.name).
@@ -368,7 +368,7 @@ func StoreZip(r *web.Request) *web.Response {
 			}
 
 			gf := models.GameFile{
-				GameID:         game.ID,
+				GameInstanceID: instance.ID,
 				TurnID:         &turn.ID,
 				PositionID:     e.positionID,
 				Category:       e.category,
@@ -385,7 +385,7 @@ func StoreZip(r *web.Request) *web.Response {
 				return err
 			}
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "report.import", "turn", &turn.ID, map[string]int{
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "report.import", "turn", &turn.ID, map[string]int{
 			"count": len(entries),
 		})
 	})
@@ -394,15 +394,15 @@ func StoreZip(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "status", fmt.Sprintf("Imported %d report file(s). Players cannot see them until you publish the turn.", len(entries)))
-	return web.RedirectRoute("gm.turns.show", &game, &turn)
+	return web.RedirectRoute("gm.turns.show", &instance, &turn)
 }
 
 func DestroyStaged(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -414,7 +414,7 @@ func DestroyStaged(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID || gf.GameID != game.ID || gf.TurnID == nil || *gf.TurnID != turn.ID {
+	if turn.GameInstanceID != instance.ID || gf.GameInstanceID != instance.ID || gf.TurnID == nil || *gf.TurnID != turn.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 	if turn.State != models.TurnStateLocked || gf.PublishedAt != nil || gf.DeletedAt != nil {
@@ -428,12 +428,12 @@ func DestroyStaged(r *web.Request) *web.Response {
 		if err := model.Save(ctx, &gf); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "report.staged.delete", "game_file", &gf.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "report.staged.delete", "game_file", &gf.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	inertia.Flash(r, "status", "The staged report has been removed.")
-	return web.RedirectRoute("gm.turns.show", &game, &turn)
+	return web.RedirectRoute("gm.turns.show", &instance, &turn)
 }

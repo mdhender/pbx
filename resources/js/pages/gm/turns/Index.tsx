@@ -4,10 +4,10 @@ import { Button } from '@/components/catalyst/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/catalyst/table';
 import { Text } from '@/components/catalyst/text';
 import GmLayout from '@/layouts/GmLayout';
-import type { Game, Turn } from '@/types';
+import type { GameInstance, Turn } from '@/types';
 
 type IndexProps = {
-    game: Game;
+    game: GameInstance;
     turns: Turn[];
     has_open_turn: boolean;
 };

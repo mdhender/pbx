@@ -16,27 +16,27 @@ import (
 )
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("membership", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("membership", "This game instance is archived and cannot be changed.")
 	}
 
 	membership, err := model.FromRoute[models.Membership](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if membership.GameID != game.ID || membership.Role != models.MembershipRolePlayer {
+	if membership.GameInstanceID == nil || *membership.GameInstanceID != instance.ID || membership.Role != models.MembershipRolePlayer {
 		return web.Abort(http.StatusNotFound)
 	}
 
 	if !membership.Active() {
-		return web.RedirectRoute("gm.players.index", &game)
+		return web.RedirectRoute("gm.players.index", &instance)
 	}
 
 	actor := models.CurrentUser(r)
@@ -53,7 +53,7 @@ func Store(r *web.Request) *web.Response {
 			Update(ctx, db.Values{"ended_at": now, "updated_at": now}); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "membership.retire", "membership", &membership.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "membership.retire", "membership", &membership.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -61,26 +61,26 @@ func Store(r *web.Request) *web.Response {
 
 	inertia.Flash(r, "status", "The player has been retired. Their current position assignments were ended, and their history remains read-only.")
 
-	return web.RedirectRoute("gm.players.index", &game)
+	return web.RedirectRoute("gm.players.index", &instance)
 }
 
 func Destroy(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("membership", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("membership", "This game instance is archived and cannot be changed.")
 	}
 
 	membership, err := model.FromRoute[models.Membership](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if membership.GameID != game.ID || membership.Role != models.MembershipRolePlayer {
+	if membership.GameInstanceID == nil || *membership.GameInstanceID != instance.ID || membership.Role != models.MembershipRolePlayer {
 		return web.Abort(http.StatusNotFound)
 	}
 
@@ -93,7 +93,7 @@ func Destroy(r *web.Request) *web.Response {
 	}
 
 	if membership.Active() {
-		return web.RedirectRoute("gm.players.index", &game)
+		return web.RedirectRoute("gm.players.index", &instance)
 	}
 
 	actor := models.CurrentUser(r)
@@ -103,7 +103,7 @@ func Destroy(r *web.Request) *web.Response {
 		if err := model.Save(ctx, &membership); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "membership.reactivate", "membership", &membership.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "membership.reactivate", "membership", &membership.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -111,5 +111,5 @@ func Destroy(r *web.Request) *web.Response {
 
 	inertia.Flash(r, "status", "The player membership has been reactivated.")
 
-	return web.RedirectRoute("gm.players.index", &game)
+	return web.RedirectRoute("gm.players.index", &instance)
 }

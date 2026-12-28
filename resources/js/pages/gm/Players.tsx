@@ -11,7 +11,7 @@ import { Select } from '@/components/catalyst/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/catalyst/table';
 import { Code, Text } from '@/components/catalyst/text';
 import GmLayout from '@/layouts/GmLayout';
-import type { Game, SharedProps } from '@/types';
+import type { GameInstance, SharedProps } from '@/types';
 
 type PositionRow = {
     id: number;
@@ -44,7 +44,7 @@ type GameInvitationRow = {
 };
 
 type PlayersProps = {
-    game: Game;
+    game: GameInstance;
     positions: PositionRow[];
     players: PlayerRow[];
     invitations: GameInvitationRow[];

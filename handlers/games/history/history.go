@@ -20,16 +20,16 @@ import (
 )
 
 func Index(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.PlayGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.PlayInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
 	turns, err := model.Query[models.Turn]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereIn("state", []string{models.TurnStatePublished, models.TurnStateArchived}).
 		OrderByDesc("sequence").
 		Get(r)
@@ -38,17 +38,17 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("games/History", inertia.Props{
-		"game":  game,
+		"game":  instance,
 		"turns": turns,
 	})
 }
 
 func Show(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.PlayGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.PlayInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -56,17 +56,17 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID || (turn.State != models.TurnStatePublished && turn.State != models.TurnStateArchived) {
+	if turn.GameInstanceID != instance.ID || (turn.State != models.TurnStatePublished && turn.State != models.TurnStateArchived) {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	files, hiddenCount, err := playerTurnFiles(r, game.ID, turn.ID)
+	files, hiddenCount, err := playerTurnFiles(r, instance.ID, turn.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	return inertia.Render("games/HistoryTurn", inertia.Props{
-		"game":         game,
+		"game":         instance,
 		"turn":         turn,
 		"files":        files,
 		"hidden_count": hiddenCount,
@@ -74,11 +74,11 @@ func Show(r *web.Request) *web.Response {
 }
 
 func Hide(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.PlayGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.PlayInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -90,14 +90,14 @@ func Hide(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID || gf.GameID != game.ID || gf.TurnID == nil || *gf.TurnID != turn.ID {
+	if turn.GameInstanceID != instance.ID || gf.GameInstanceID != instance.ID || gf.TurnID == nil || *gf.TurnID != turn.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 	if gf.Category != models.FileCategoryOrder && gf.Category != models.FileCategoryPrivateReport {
 		return web.Invalid("file", "Only historical orders and private reports can be hidden.")
 	}
 
-	posSet, err := playerPositionSet(r, game.ID)
+	posSet, err := playerPositionSet(r, instance.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -112,15 +112,15 @@ func Hide(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "status", "The file has been hidden from your listing. The gamemaster's historical record is unchanged.")
-	return web.RedirectRoute("games.history.show", &game, &turn)
+	return web.RedirectRoute("games.history.show", &instance, &turn)
 }
 
 func Unhide(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.PlayGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.PlayInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -128,18 +128,18 @@ func Unhide(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID {
+	if turn.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	posIDs, err := playerPositionIDs(r, game.ID)
+	posIDs, err := playerPositionIDs(r, instance.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if len(posIDs) > 0 {
 		now := date.Now(r)
 		if _, err := db.Table("game_files").
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("turn_id", turn.ID).
 			WhereIn("position_id", posIDs).
 			WhereNotNull("hidden_at").
@@ -149,15 +149,15 @@ func Unhide(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "status", "Hidden files for this turn have been restored to your listing.")
-	return web.RedirectRoute("games.history.show", &game, &turn)
+	return web.RedirectRoute("games.history.show", &instance, &turn)
 }
 
 func Archive(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.PlayGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.PlayInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -165,11 +165,11 @@ func Archive(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID || (turn.State != models.TurnStatePublished && turn.State != models.TurnStateArchived) {
+	if turn.GameInstanceID != instance.ID || (turn.State != models.TurnStatePublished && turn.State != models.TurnStateArchived) {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	files, _, err := playerTurnFiles(r, game.ID, turn.ID)
+	files, _, err := playerTurnFiles(r, instance.ID, turn.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -213,16 +213,16 @@ func Archive(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	filename := fmt.Sprintf("%s-turn-%s.zip", game.Slug, turn.Label)
+	filename := fmt.Sprintf("%s-turn-%s.zip", instance.FullSlug(), turn.Label)
 	return web.Text(buf.String()).
 		WithHeader("Content-Type", "application/zip").
 		WithHeader("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 }
 
-func playerPositionIDs(r *web.Request, gameID int64) ([]int64, error) {
+func playerPositionIDs(r *web.Request, instanceID int64) ([]int64, error) {
 	user := models.CurrentUser(r)
 	membership, err := model.Query[models.Membership]().
-		WhereEq("game_id", gameID).
+		WhereEq("game_instance_id", instanceID).
 		WhereEq("user_id", user.ID).
 		WhereEq("role", models.MembershipRolePlayer).
 		First(r)
@@ -230,7 +230,7 @@ func playerPositionIDs(r *web.Request, gameID int64) ([]int64, error) {
 		return nil, err
 	}
 	assignments, err := model.Query[models.PositionAssignment]().
-		WhereEq("game_id", gameID).
+		WhereEq("game_instance_id", instanceID).
 		WhereEq("membership_id", membership.ID).
 		Get(r)
 	if err != nil {
@@ -247,8 +247,8 @@ func playerPositionIDs(r *web.Request, gameID int64) ([]int64, error) {
 	return ids, nil
 }
 
-func playerPositionSet(r *web.Request, gameID int64) (map[int64]bool, error) {
-	ids, err := playerPositionIDs(r, gameID)
+func playerPositionSet(r *web.Request, instanceID int64) (map[int64]bool, error) {
+	ids, err := playerPositionIDs(r, instanceID)
 	if err != nil {
 		return nil, err
 	}
@@ -259,14 +259,14 @@ func playerPositionSet(r *web.Request, gameID int64) (map[int64]bool, error) {
 	return set, nil
 }
 
-func playerTurnFiles(r *web.Request, gameID, turnID int64) ([]models.GameFile, int, error) {
-	posSet, err := playerPositionSet(r, gameID)
+func playerTurnFiles(r *web.Request, instanceID, turnID int64) ([]models.GameFile, int, error) {
+	posSet, err := playerPositionSet(r, instanceID)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	all, err := model.Query[models.GameFile]().
-		WhereEq("game_id", gameID).
+		WhereEq("game_instance_id", instanceID).
 		WhereEq("turn_id", turnID).
 		WhereIn("category", []string{
 			models.FileCategoryOrder,

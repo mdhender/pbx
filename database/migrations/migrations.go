@@ -18,4 +18,5 @@ var All = []db.Migration{
 	{Name: "2026_12_27_000009_create_position_assignments_table", Run: createPositionAssignmentsTable},
 	{Name: "2026_12_27_000010_create_turns_table", Run: createTurnsTable},
 	{Name: "2026_12_27_000011_create_game_files_table", Run: createGameFilesTable},
+	{Name: "2026_12_27_000012_add_game_instances", Run: addGameInstances},
 }

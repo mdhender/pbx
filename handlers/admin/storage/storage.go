@@ -19,12 +19,13 @@ import (
 const bytesPerMB = 1024 * 1024
 
 type GameStorageRow struct {
-	ID             int64  `json:"id"`
-	Name           string `json:"name"`
-	Slug           string `json:"slug"`
-	UsedBytes      int64  `json:"used_bytes"`
-	QuotaBytes     int64  `json:"quota_bytes"`
-	CustomQuotaMB  *int64 `json:"custom_quota_mb"`
+	ID            int64  `json:"id"`
+	GameName      string `json:"game_name"`
+	Name          string `json:"name"`
+	Slug          string `json:"slug"`
+	UsedBytes     int64  `json:"used_bytes"`
+	QuotaBytes    int64  `json:"quota_bytes"`
+	CustomQuotaMB *int64 `json:"custom_quota_mb"`
 }
 
 type UpdateQuota struct {
@@ -46,33 +47,38 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	games, err := model.Query[models.Game]().OrderBy("name").Get(r)
+	instances, err := model.Query[models.GameInstance]().With("game").OrderBy("game_id").OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	settings, _ := models.CurrentSiteSettings(r)
 
-	rows := make([]GameStorageRow, 0, len(games))
+	rows := make([]GameStorageRow, 0, len(instances))
 	var totalUsed int64
-	for _, g := range games {
-		used, err := models.GameStorageUsedBytes(r, g.ID)
+	for _, inst := range instances {
+		used, err := models.InstanceStorageUsedBytes(r, inst.ID)
 		if err != nil {
 			return web.Fail(err)
 		}
-		quota, err := models.EffectiveGameQuotaBytes(r, &g)
+		quota, err := models.EffectiveInstanceQuotaBytes(r, &inst)
 		if err != nil {
 			return web.Fail(err)
 		}
 		var customMB *int64
-		if g.QuotaBytes != nil {
-			mb := *g.QuotaBytes / bytesPerMB
+		if inst.QuotaBytes != nil {
+			mb := *inst.QuotaBytes / bytesPerMB
 			customMB = &mb
+		}
+		gameName := ""
+		if inst.Game != nil {
+			gameName = inst.Game.Name
 		}
 		totalUsed += used
 		rows = append(rows, GameStorageRow{
-			ID:            g.ID,
-			Name:          g.Name,
-			Slug:          g.Slug,
+			ID:            inst.ID,
+			GameName:      gameName,
+			Name:          inst.Name,
+			Slug:          inst.FullSlug(),
 			UsedBytes:     used,
 			QuotaBytes:    quota,
 			CustomQuotaMB: customMB,
@@ -95,7 +101,7 @@ func Show(r *web.Request) *web.Response {
 }
 
 func UpdateGameQuota(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -108,23 +114,23 @@ func UpdateGameQuota(r *web.Request) *web.Response {
 	actor := models.CurrentUser(r)
 	err = db.Transaction(r, func(ctx context.Context) error {
 		if form.QuotaMB == nil {
-			game.QuotaBytes = nil
+			instance.QuotaBytes = nil
 		} else {
 			b := *form.QuotaMB * bytesPerMB
-			game.QuotaBytes = &b
+			instance.QuotaBytes = &b
 		}
-		if err := model.Save(ctx, &game); err != nil {
+		if err := model.Save(ctx, &instance); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "storage.quota.update", "game", &game.ID, map[string]any{
-			"quota_bytes": game.QuotaBytes,
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "storage.quota.update", "game_instance", &instance.ID, map[string]any{
+			"quota_bytes": instance.QuotaBytes,
 		})
 	})
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	inertia.Flash(r, "status", "Game storage quota has been updated.")
+	inertia.Flash(r, "status", "Instance storage quota has been updated.")
 	return web.RedirectRoute("admin.storage.show")
 }
 

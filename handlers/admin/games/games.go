@@ -58,6 +58,7 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	games, err := model.Query[models.Game]().
+		With("instances").
 		OrderBy("status").
 		OrderBy("name").
 		OrderBy("id").

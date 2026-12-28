@@ -35,7 +35,7 @@ type GameFile struct {
 	model.Model
 
 	ID             int64      `json:"id"`
-	GameID         int64      `json:"game_id"`
+	GameInstanceID int64      `json:"game_instance_id"`
 	TurnID         *int64     `json:"turn_id"`
 	PositionID     *int64     `json:"position_id"`
 	Category       string     `json:"category"`
@@ -72,28 +72,28 @@ func SanitizeFilename(name string) (string, error) {
 	return name, nil
 }
 
-func NewBlobKey(gameID int64) string {
+func NewBlobKey(instanceID int64) string {
 	token := strings.ToLower(rand.Text())
-	return fmt.Sprintf("games/%d/%s/%s", gameID, token[:2], token)
+	return fmt.Sprintf("instances/%d/%s/%s", instanceID, token[:2], token)
 }
 
-func StoreBlob(ctx context.Context, gameID int64, data []byte) (key, digest string, err error) {
+func StoreBlob(ctx context.Context, instanceID int64, data []byte) (key, digest string, err error) {
 	sum := sha256.Sum256(data)
 	digest = hex.EncodeToString(sum[:])
-	key = NewBlobKey(gameID)
+	key = NewBlobKey(instanceID)
 	if err := storage.Put(ctx, key, data); err != nil {
 		return "", "", err
 	}
 	return key, digest, nil
 }
 
-func GameStorageUsedBytes(ctx context.Context, gameID int64) (int64, error) {
+func InstanceStorageUsedBytes(ctx context.Context, instanceID int64) (int64, error) {
 	type sumRow struct {
 		Total int64 `db:"total"`
 	}
 	row, err := db.Table("game_files").
 		SelectRaw("coalesce(sum(size_bytes), 0) AS total").
-		WhereEq("game_id", gameID).
+		WhereEq("game_instance_id", instanceID).
 		WhereNull("purged_at").
 		First[sumRow](ctx)
 	if err != nil {
@@ -102,9 +102,9 @@ func GameStorageUsedBytes(ctx context.Context, gameID int64) (int64, error) {
 	return row.Total, nil
 }
 
-func EffectiveGameQuotaBytes(ctx context.Context, game *Game) (int64, error) {
-	if game.QuotaBytes != nil && *game.QuotaBytes > 0 {
-		return *game.QuotaBytes, nil
+func EffectiveInstanceQuotaBytes(ctx context.Context, instance *GameInstance) (int64, error) {
+	if instance.QuotaBytes != nil && *instance.QuotaBytes > 0 {
+		return *instance.QuotaBytes, nil
 	}
 	settings, err := CurrentSiteSettings(ctx)
 	if err != nil {
@@ -113,12 +113,12 @@ func EffectiveGameQuotaBytes(ctx context.Context, game *Game) (int64, error) {
 	return settings.DefaultGameQuotaBytes, nil
 }
 
-func CheckGameQuota(ctx context.Context, game *Game, incomingBytes int64) error {
-	quota, err := EffectiveGameQuotaBytes(ctx, game)
+func CheckInstanceQuota(ctx context.Context, instance *GameInstance, incomingBytes int64) error {
+	quota, err := EffectiveInstanceQuotaBytes(ctx, instance)
 	if err != nil {
 		return err
 	}
-	used, err := GameStorageUsedBytes(ctx, game.ID)
+	used, err := InstanceStorageUsedBytes(ctx, instance.ID)
 	if err != nil {
 		return err
 	}

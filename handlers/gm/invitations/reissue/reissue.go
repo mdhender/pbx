@@ -20,22 +20,22 @@ import (
 )
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("invitation", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("invitation", "This game instance is archived and cannot be changed.")
 	}
 
 	orig, err := model.FromRoute[models.Invitation](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if orig.GameID == nil || *orig.GameID != game.ID {
+	if orig.GameInstanceID == nil || *orig.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 	if orig.AcceptedAt != nil {
@@ -69,13 +69,14 @@ func Store(r *web.Request) *web.Response {
 	actor := models.CurrentUser(r)
 
 	fresh := models.Invitation{
-		TokenHash:  tokenHash,
-		Email:      orig.Email,
-		GameID:     orig.GameID,
-		Role:       orig.Role,
-		PositionID: orig.PositionID,
-		InvitedBy:  &actor.ID,
-		ExpiresAt:  expiresAt,
+		TokenHash:      tokenHash,
+		Email:          orig.Email,
+		GameID:         orig.GameID,
+		GameInstanceID: orig.GameInstanceID,
+		Role:           orig.Role,
+		PositionID:     orig.PositionID,
+		InvitedBy:      &actor.ID,
+		ExpiresAt:      expiresAt,
 	}
 
 	err = db.Transaction(r, func(ctx context.Context) error {
@@ -88,7 +89,7 @@ func Store(r *web.Request) *web.Response {
 		if err := model.Create(ctx, &fresh); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "invitation.reissue", "invitation", &fresh.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "invitation.reissue", "invitation", &fresh.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -100,5 +101,5 @@ func Store(r *web.Request) *web.Response {
 	inertia.Flash(r, "accept_url", acceptURL)
 	inertia.Flash(r, "status", "Invitation reissued. Copy the new one-time link below.")
 
-	return web.RedirectRoute("gm.players.index", &game)
+	return web.RedirectRoute("gm.players.index", &instance)
 }

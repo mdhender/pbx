@@ -12,17 +12,17 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.PlayGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.PlayInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
 	user := models.CurrentUser(r)
 	membership, err := model.Query[models.Membership]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("user_id", user.ID).
 		WhereEq("role", models.MembershipRolePlayer).
 		First(r)
@@ -51,7 +51,7 @@ func Show(r *web.Request) *web.Response {
 
 	// Players never see draft turns.
 	turns, err := model.Query[models.Turn]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereNe("state", models.TurnStateDraft).
 		OrderByDesc("sequence").
 		Get(r)
@@ -90,7 +90,7 @@ func Show(r *web.Request) *web.Response {
 	orders := []models.GameFile{}
 	if currentTurn != nil && (currentTurn.State == models.TurnStateOpen || currentTurn.State == models.TurnStateLocked) && len(posIDs) > 0 {
 		orders, err = model.Query[models.GameFile]().
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("turn_id", currentTurn.ID).
 			WhereEq("category", models.FileCategoryOrder).
 			WhereIn("position_id", posIDs).
@@ -107,7 +107,7 @@ func Show(r *web.Request) *web.Response {
 	reports := []models.GameFile{}
 	if latestPublishedTurn != nil {
 		allReports, err := model.Query[models.GameFile]().
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("turn_id", latestPublishedTurn.ID).
 			WhereIn("category", []string{models.FileCategorySharedReport, models.FileCategoryPrivateReport}).
 			WhereNotNull("published_at").
@@ -132,12 +132,12 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	acceptingOrders := currentTurn != nil &&
-		game.Active() &&
+		instance.Active() &&
 		membership.Active() &&
-		currentTurn.AcceptingOrders(date.Now(r), game.AcceptLateOrders)
+		currentTurn.AcceptingOrders(date.Now(r), instance.AcceptLateOrders)
 
 	return inertia.Render("games/Show", inertia.Props{
-		"game":                  game,
+		"game":                  instance,
 		"membership":            membership,
 		"positions":             positions,
 		"current_turn":          currentTurn,

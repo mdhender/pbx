@@ -11,16 +11,16 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
 	turns, err := model.Query[models.Turn]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		OrderByDesc("sequence").
 		Get(r)
 	if err != nil {
@@ -48,7 +48,7 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	activePositions, err := model.Query[models.Position]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("status", models.PositionStatusActive).
 		Count(r)
 	if err != nil {
@@ -56,7 +56,7 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	assignedPositions, err := model.Query[models.PositionAssignment]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereNull("ended_at").
 		Count(r)
 	if err != nil {
@@ -64,7 +64,7 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("gm/Dashboard", inertia.Props{
-		"game":         game,
+		"game":         instance,
 		"current_turn": currentTurn,
 		"stats": map[string]int{
 			"total_turns":        len(turns),

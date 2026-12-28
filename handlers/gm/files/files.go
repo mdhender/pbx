@@ -13,11 +13,11 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -25,7 +25,7 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if gf.GameID != game.ID || gf.PurgedAt != nil {
+	if gf.GameInstanceID != instance.ID || gf.PurgedAt != nil {
 		return web.Abort(http.StatusNotFound)
 	}
 

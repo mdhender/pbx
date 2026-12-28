@@ -14,10 +14,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Code, Text } from '@/components/catalyst/text';
 import { Textarea } from '@/components/catalyst/textarea';
 import GmLayout from '@/layouts/GmLayout';
-import type { Game, GameFile, Position, Turn } from '@/types';
+import type { GameFile, GameInstance, Position, Turn } from '@/types';
 
 type ShowProps = {
-    game: Game;
+    game: GameInstance;
     turn: Turn;
     has_other_open_turn: boolean;
     next_label: string;

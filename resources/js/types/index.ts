@@ -13,16 +13,30 @@ export type Game = {
     slug: string;
     name: string;
     status: 'active' | 'archived';
+    archived_at: string | null;
+    created_at: string;
+    updated_at: string;
+    instances?: GameInstance[];
+};
+
+export type GameInstance = {
+    id: number;
+    game_id: number;
+    slug: string;
+    name: string;
+    status: 'active' | 'archived';
     accept_late_orders: boolean;
     quota_bytes: number | null;
     archived_at: string | null;
     created_at: string;
     updated_at: string;
+    game?: Game | null;
 };
 
 export type Membership = {
     id: number;
     game_id: number;
+    game_instance_id: number | null;
     user_id: number;
     role: 'gamemaster' | 'player';
     status: 'active' | 'retired';
@@ -30,12 +44,13 @@ export type Membership = {
     created_at: string;
     updated_at: string;
     game?: Game | null;
+    game_instance?: GameInstance | null;
     user?: User | null;
 };
 
 export type Position = {
     id: number;
-    game_id: number;
+    game_instance_id: number;
     identifier: string;
     display_name: string | null;
     status: 'active' | 'retired';
@@ -46,7 +61,7 @@ export type Position = {
 
 export type Turn = {
     id: number;
-    game_id: number;
+    game_instance_id: number;
     sequence: number;
     label: string;
     state: 'draft' | 'open' | 'locked' | 'published' | 'archived';
@@ -61,7 +76,7 @@ export type Turn = {
 
 export type GameFile = {
     id: number;
-    game_id: number;
+    game_instance_id: number;
     turn_id: number | null;
     position_id: number | null;
     category: 'order' | 'private_report' | 'shared_report' | 'resource' | 'gm_working';

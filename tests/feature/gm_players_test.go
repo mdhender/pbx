@@ -19,9 +19,12 @@ func TestSiteAdminWithoutGMMembershipCannotManageGame(t *testing.T) {
 	client := tests.New(t)
 	admin := client.Create(factories.User.State(factories.Admin))
 	game := client.Create(factories.Game)
+	instance := client.Create(factories.GameInstance, func(gi *models.GameInstance) {
+		gi.GameID = game.ID
+	})
 
 	client.ActingAs(&admin).
-		Get(fmt.Sprintf("/gm/%d/players", game.ID)).
+		Get(fmt.Sprintf("/gm/%d/players", instance.ID)).
 		AssertForbidden()
 }
 
@@ -31,6 +34,9 @@ func TestGMCanCreateTransferAndRetirePositions(t *testing.T) {
 	p1User := client.Create(factories.User)
 	p2User := client.Create(factories.User)
 	game := client.Create(factories.Game)
+	instance := client.Create(factories.GameInstance, func(gi *models.GameInstance) {
+		gi.GameID = game.ID
+	})
 
 	client.Create(factories.Membership.State(factories.Gamemaster), func(m *models.Membership) {
 		m.GameID = game.ID
@@ -38,23 +44,25 @@ func TestGMCanCreateTransferAndRetirePositions(t *testing.T) {
 	})
 	p1 := client.Create(factories.Membership, func(m *models.Membership) {
 		m.GameID = game.ID
+		m.GameInstanceID = &instance.ID
 		m.UserID = p1User.ID
 	})
 	p2 := client.Create(factories.Membership, func(m *models.Membership) {
 		m.GameID = game.ID
+		m.GameInstanceID = &instance.ID
 		m.UserID = p2User.ID
 	})
 
 	// Create position.
 	client.ActingAs(&gmUser).
-		Post(fmt.Sprintf("/gm/%d/positions", game.ID), url.Values{
+		Post(fmt.Sprintf("/gm/%d/positions", instance.ID), url.Values{
 			"identifier":   {"104"},
 			"display_name": {"Free Lords"},
 		}).
-		AssertRedirect(fmt.Sprintf("/gm/%d/players", game.ID))
+		AssertRedirect(fmt.Sprintf("/gm/%d/players", instance.ID))
 
 	pos, err := model.Query[models.Position]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("identifier", "104").
 		First(client.Context())
 	if err != nil {
@@ -63,16 +71,16 @@ func TestGMCanCreateTransferAndRetirePositions(t *testing.T) {
 
 	// Assign to p1, then transfer to p2.
 	client.ActingAs(&gmUser).
-		Put(fmt.Sprintf("/gm/%d/positions/%d/assignment", game.ID, pos.ID), url.Values{
+		Put(fmt.Sprintf("/gm/%d/positions/%d/assignment", instance.ID, pos.ID), url.Values{
 			"membership_id": {strconv.FormatInt(p1.ID, 10)},
 		}).
-		AssertRedirect(fmt.Sprintf("/gm/%d/players", game.ID))
+		AssertRedirect(fmt.Sprintf("/gm/%d/players", instance.ID))
 
 	client.ActingAs(&gmUser).
-		Put(fmt.Sprintf("/gm/%d/positions/%d/assignment", game.ID, pos.ID), url.Values{
+		Put(fmt.Sprintf("/gm/%d/positions/%d/assignment", instance.ID, pos.ID), url.Values{
 			"membership_id": {strconv.FormatInt(p2.ID, 10)},
 		}).
-		AssertRedirect(fmt.Sprintf("/gm/%d/players", game.ID))
+		AssertRedirect(fmt.Sprintf("/gm/%d/players", instance.ID))
 
 	history, err := model.Query[models.PositionAssignment]().
 		WhereEq("position_id", pos.ID).
@@ -93,11 +101,11 @@ func TestGMCanCreateTransferAndRetirePositions(t *testing.T) {
 
 	// Retire position ends current assignment.
 	client.ActingAs(&gmUser).
-		Patch(fmt.Sprintf("/gm/%d/positions/%d", game.ID, pos.ID), url.Values{
+		Patch(fmt.Sprintf("/gm/%d/positions/%d", instance.ID, pos.ID), url.Values{
 			"display_name": {"Free Lords"},
 			"status":       {"retired"},
 		}).
-		AssertRedirect(fmt.Sprintf("/gm/%d/players", game.ID))
+		AssertRedirect(fmt.Sprintf("/gm/%d/players", instance.ID))
 
 	client.Refresh(&pos)
 	if pos.Active() || pos.RetiredAt == nil {
@@ -120,6 +128,9 @@ func TestGMPlayerInvitationGrantsMembershipAndPositionOnAccept(t *testing.T) {
 	client := tests.New(t)
 	gmUser := client.Create(factories.User)
 	game := client.Create(factories.Game)
+	instance := client.Create(factories.GameInstance, func(gi *models.GameInstance) {
+		gi.GameID = game.ID
+	})
 	client.Create(factories.Membership.State(factories.Gamemaster), func(m *models.Membership) {
 		m.GameID = game.ID
 		m.UserID = gmUser.ID
@@ -127,17 +138,17 @@ func TestGMPlayerInvitationGrantsMembershipAndPositionOnAccept(t *testing.T) {
 
 	// GM invites a new player with a brand-new position.
 	client.ActingAs(&gmUser).
-		Post(fmt.Sprintf("/gm/%d/players/invite", game.ID), url.Values{
+		Post(fmt.Sprintf("/gm/%d/players/invite", instance.ID), url.Values{
 			"email":            {"newplayer@example.com"},
 			"position_id":      {"0"},
 			"new_identifier":   {"colony-27"},
 			"new_display_name": {"Colony 27"},
 			"days":             {"7"},
 		}).
-		AssertRedirect(fmt.Sprintf("/gm/%d/players", game.ID))
+		AssertRedirect(fmt.Sprintf("/gm/%d/players", instance.ID))
 
 	pos, err := model.Query[models.Position]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("identifier", "colony-27").
 		First(client.Context())
 	if err != nil {
@@ -148,12 +159,13 @@ func TestGMPlayerInvitationGrantsMembershipAndPositionOnAccept(t *testing.T) {
 	rawToken, tokenHash := models.GenerateInvitationToken()
 	role := models.MembershipRolePlayer
 	inv := models.Invitation{
-		TokenHash:  tokenHash,
-		Email:      "acceptee@example.com",
-		GameID:     &game.ID,
-		Role:       &role,
-		PositionID: &pos.ID,
-		ExpiresAt:  date.Now(client.Context()).Add(7 * 24 * time.Hour),
+		TokenHash:      tokenHash,
+		Email:          "acceptee@example.com",
+		GameID:         &game.ID,
+		GameInstanceID: &instance.ID,
+		Role:           &role,
+		PositionID:     &pos.ID,
+		ExpiresAt:      date.Now(client.Context()).Add(7 * 24 * time.Hour),
 	}
 	if err := model.Create(client.Context(), &inv); err != nil {
 		t.Fatal(err)
@@ -172,7 +184,7 @@ func TestGMPlayerInvitationGrantsMembershipAndPositionOnAccept(t *testing.T) {
 	}
 
 	m, err := model.Query[models.Membership]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("user_id", acceptedUser.ID).
 		WhereEq("role", models.MembershipRolePlayer).
 		First(client.Context())
@@ -194,8 +206,8 @@ func TestGMPlayerInvitationGrantsMembershipAndPositionOnAccept(t *testing.T) {
 
 	// Retire player ends their assignment; reactivate restores membership.
 	client.ActingAs(&gmUser).
-		Post(fmt.Sprintf("/gm/%d/players/%d/retire", game.ID, m.ID), nil).
-		AssertRedirect(fmt.Sprintf("/gm/%d/players", game.ID))
+		Post(fmt.Sprintf("/gm/%d/players/%d/retire", instance.ID, m.ID), nil).
+		AssertRedirect(fmt.Sprintf("/gm/%d/players", instance.ID))
 
 	client.Refresh(&pa)
 	if pa.EndedAt == nil {
@@ -203,8 +215,8 @@ func TestGMPlayerInvitationGrantsMembershipAndPositionOnAccept(t *testing.T) {
 	}
 
 	client.ActingAs(&gmUser).
-		Delete(fmt.Sprintf("/gm/%d/players/%d/retire", game.ID, m.ID)).
-		AssertRedirect(fmt.Sprintf("/gm/%d/players", game.ID))
+		Delete(fmt.Sprintf("/gm/%d/players/%d/retire", instance.ID, m.ID)).
+		AssertRedirect(fmt.Sprintf("/gm/%d/players", instance.ID))
 
 	client.Refresh(&m)
 	if !m.Active() {

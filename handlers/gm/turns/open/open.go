@@ -16,22 +16,22 @@ import (
 )
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("turn", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("turn", "This game instance is archived and cannot be changed.")
 	}
 
 	turn, err := model.FromRoute[models.Turn](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID {
+	if turn.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 	if turn.State != models.TurnStateDraft {
@@ -39,14 +39,14 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	alreadyOpen, err := model.Query[models.Turn]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("state", models.TurnStateOpen).
 		Exists(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if alreadyOpen {
-		return web.Invalid("turn", "Another turn is already open for this game.")
+		return web.Invalid("turn", "Another turn is already open for this instance.")
 	}
 
 	actor := models.CurrentUser(r)
@@ -57,7 +57,7 @@ func Store(r *web.Request) *web.Response {
 		if err := model.Save(ctx, &turn); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.open", "turn", &turn.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.open", "turn", &turn.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -65,5 +65,5 @@ func Store(r *web.Request) *web.Response {
 
 	inertia.Flash(r, "status", "The turn is now open and accepting orders.")
 
-	return web.RedirectRoute("gm.turns.show", &game, &turn)
+	return web.RedirectRoute("gm.turns.show", &instance, &turn)
 }

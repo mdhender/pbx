@@ -30,22 +30,22 @@ type ImportZipForm struct {
 }
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("game", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("game", "This game instance is archived and cannot be changed.")
 	}
 
 	turn, err := model.FromRoute[models.Turn](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID {
+	if turn.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 	if turn.State != models.TurnStateLocked {
@@ -79,7 +79,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	positions, err := model.Query[models.Position]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("status", models.PositionStatusActive).
 		Get(r)
 	if err != nil {
@@ -161,7 +161,7 @@ func Store(r *web.Request) *web.Response {
 	if len(entries) == 0 {
 		return web.Invalid("archive", "The ZIP archive contained no report files to import.")
 	}
-	if err := models.CheckGameQuota(r, &game, totalUncompressed); err != nil {
+	if err := models.CheckInstanceQuota(r, &instance, totalUncompressed); err != nil {
 		return web.Invalid("archive", err.Error())
 	}
 
@@ -171,13 +171,13 @@ func Store(r *web.Request) *web.Response {
 
 	err = db.Transaction(r, func(ctx context.Context) error {
 		for _, e := range entries {
-			key, digest, err := models.StoreBlob(ctx, game.ID, e.data)
+			key, digest, err := models.StoreBlob(ctx, instance.ID, e.data)
 			if err != nil {
 				return err
 			}
 
 			q := model.Query[models.GameFile]().
-				WhereEq("game_id", game.ID).
+				WhereEq("game_instance_id", instance.ID).
 				WhereEq("turn_id", turn.ID).
 				WhereEq("category", e.category).
 				WhereEq("original_name", e.name).
@@ -205,7 +205,7 @@ func Store(r *web.Request) *web.Response {
 			}
 
 			gf := models.GameFile{
-				GameID:         game.ID,
+				GameInstanceID: instance.ID,
 				TurnID:         &turn.ID,
 				PositionID:     e.positionID,
 				Category:       e.category,
@@ -222,7 +222,7 @@ func Store(r *web.Request) *web.Response {
 				return err
 			}
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "report.import", "turn", &turn.ID, map[string]int{
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "report.import", "turn", &turn.ID, map[string]int{
 			"count": len(entries),
 		})
 	})

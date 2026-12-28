@@ -10,10 +10,10 @@ import { Select } from '@/components/catalyst/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/catalyst/table';
 import { Code, Text } from '@/components/catalyst/text';
 import AppLayout from '@/layouts/AppLayout';
-import type { Game, GameFile, Membership, Position, Turn } from '@/types';
+import type { GameFile, GameInstance, Membership, Position, Turn } from '@/types';
 
 type ShowProps = {
-    game: Game;
+    game: GameInstance;
     membership: Membership;
     positions: Position[];
     current_turn: Turn | null;
@@ -53,12 +53,14 @@ export default function Show({
         });
     }
 
+    const displayTitle = game.game ? `${game.game.name} · ${game.name}` : game.name;
+
     return (
         <AppLayout>
-            <Head title={game.name} />
+            <Head title={displayTitle} />
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-3">
-                    <Heading>{game.name}</Heading>
+                    <Heading>{displayTitle}</Heading>
                     <Badge color="blue">Player</Badge>
                     {membership.status === 'retired' && <Badge color="zinc">Retired (Read-only)</Badge>}
                     {game.status === 'archived' && <Badge color="zinc">Archived</Badge>}

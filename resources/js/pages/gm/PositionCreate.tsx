@@ -6,10 +6,10 @@ import { Subheading } from '@/components/catalyst/heading';
 import { Input } from '@/components/catalyst/input';
 import { Text } from '@/components/catalyst/text';
 import GmLayout from '@/layouts/GmLayout';
-import type { Game } from '@/types';
+import type { GameInstance } from '@/types';
 
 type PositionCreateProps = {
-    game: Game;
+    game: GameInstance;
 };
 
 export default function PositionCreate({ game }: PositionCreateProps) {

@@ -44,16 +44,16 @@ type GameInvitationRow struct {
 }
 
 func Index(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
 	positions, err := model.Query[models.Position]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		OrderBy("status").
 		OrderBy("identifier").
 		Get(r)
@@ -62,7 +62,7 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	memberships, err := model.Query[models.Membership]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("role", models.MembershipRolePlayer).
 		With("user").
 		OrderBy("status").
@@ -73,7 +73,7 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	currentAssignments, err := model.Query[models.PositionAssignment]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereNull("ended_at").
 		Get(r)
 	if err != nil {
@@ -138,7 +138,7 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	invs, err := model.Query[models.Invitation]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		OrderByDesc("created_at").
 		OrderByDesc("id").
 		Limit(100).
@@ -168,7 +168,7 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("gm/Players", inertia.Props{
-		"game":        game,
+		"game":        instance,
 		"positions":   posRows,
 		"players":     playerRows,
 		"invitations": invRows,

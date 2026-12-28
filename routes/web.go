@@ -39,6 +39,7 @@ import (
 	gmexports "app/handlers/gm/exports"
 	gmfiles "app/handlers/gm/files"
 	gmimports "app/handlers/gm/imports"
+	gminstances "app/handlers/gm/instances"
 	gminvitations "app/handlers/gm/invitations"
 	gminvitationsreissue "app/handlers/gm/invitations/reissue"
 	gmplayers "app/handlers/gm/players"
@@ -123,7 +124,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Post("/invitations/{invitation}/reissue", admininvitationsreissue.Store).Name("admin.invitations.reissue")
 
 			route.Get("/storage", adminstorage.Show).Name("admin.storage.show")
-			route.Patch("/storage/games/{game}/quota", adminstorage.UpdateGameQuota).Name("admin.storage.quota.update")
+			route.Patch("/storage/games/{game_instance}/quota", adminstorage.UpdateGameQuota).Name("admin.storage.quota.update")
 			route.Post("/storage/purge", adminstorage.Purge).Name("admin.storage.purge")
 
 			route.Get("/audit", adminaudit.Index).Name("admin.audit.index")
@@ -133,7 +134,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Patch("/settings", adminsettings.Update).Name("admin.settings.update")
 		})
 
-		route.Prefix("/games/{game}").Group(func(route *routing.Router) {
+		route.Prefix("/games/{game_instance}").Group(func(route *routing.Router) {
 			route.Get("", playergames.Show).Name("games.show")
 			route.Post("/orders", playerorders.Store).Name("games.orders.store")
 			route.Get("/orders/{file}", playerorders.Show).Name("games.orders.show")
@@ -150,7 +151,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Delete("/history/{turn}/hidden", playerhistory.Unhide).Name("games.history.unhide")
 		})
 
-		route.Prefix("/gm/{game}").Group(func(route *routing.Router) {
+		route.Get("/gm/games/{game}/instances/create", gminstances.Create).Name("gm.instances.create")
+		route.Post("/gm/games/{game}/instances", gminstances.Store).Name("gm.instances.store")
+
+		route.Prefix("/gm/{game_instance}").Group(func(route *routing.Router) {
 			route.Get("", gmdashboard.Show).Name("gm.dashboard")
 			route.Get("/settings", gmsettings.Edit).Name("gm.settings.edit")
 			route.Patch("/settings", gmsettings.Update).Name("gm.settings.update")

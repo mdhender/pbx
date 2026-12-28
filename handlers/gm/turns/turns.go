@@ -40,16 +40,16 @@ func (f *UpdateTurn) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
 	turns, err := model.Query[models.Turn]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		OrderByDesc("sequence").
 		Get(r)
 	if err != nil {
@@ -65,42 +65,42 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("gm/turns/Index", inertia.Props{
-		"game":          game,
+		"game":          instance,
 		"turns":         turns,
 		"has_open_turn": hasOpenTurn,
 	})
 }
 
 func Create(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
-	nextSeq, err := models.NextTurnSequence(r, game.ID)
+	nextSeq, err := models.NextTurnSequence(r, instance.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	return inertia.Render("gm/turns/Create", inertia.Props{
-		"game":            game,
+		"game":            instance,
 		"suggested_label": fmt.Sprintf("%d", nextSeq),
 	})
 }
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("label", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("label", "This game instance is archived and cannot be changed.")
 	}
 
 	form, err := r.Validate[StoreTurn]()
@@ -116,21 +116,21 @@ func Store(r *web.Request) *web.Response {
 	actor := models.CurrentUser(r)
 	var turn models.Turn
 	err = db.Transaction(r, func(ctx context.Context) error {
-		seq, err := models.NextTurnSequence(ctx, game.ID)
+		seq, err := models.NextTurnSequence(ctx, instance.ID)
 		if err != nil {
 			return err
 		}
 		turn = models.Turn{
-			GameID:     game.ID,
-			Sequence:   seq,
-			Label:      form.Label,
-			State:      models.TurnStateDraft,
-			DeadlineAt: deadline,
+			GameInstanceID: instance.ID,
+			Sequence:       seq,
+			Label:          form.Label,
+			State:          models.TurnStateDraft,
+			DeadlineAt:     deadline,
 		}
 		if err := model.Create(ctx, &turn); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.create", "turn", &turn.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.create", "turn", &turn.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -138,15 +138,15 @@ func Store(r *web.Request) *web.Response {
 
 	inertia.Flash(r, "status", "The turn has been created as a draft.")
 
-	return web.RedirectRoute("gm.turns.show", &game, &turn)
+	return web.RedirectRoute("gm.turns.show", &instance, &turn)
 }
 
 func Show(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -154,12 +154,12 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID {
+	if turn.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 
 	hasOtherOpenTurn, err := model.Query[models.Turn]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("state", models.TurnStateOpen).
 		WhereNe("id", turn.ID).
 		Exists(r)
@@ -167,13 +167,13 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	nextSeq, err := models.NextTurnSequence(r, game.ID)
+	nextSeq, err := models.NextTurnSequence(r, instance.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	orders, err := model.Query[models.GameFile]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("turn_id", turn.ID).
 		WhereEq("category", models.FileCategoryOrder).
 		WhereNull("deleted_at").
@@ -186,7 +186,7 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	reports, err := model.Query[models.GameFile]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("turn_id", turn.ID).
 		WhereIn("category", []string{models.FileCategoryPrivateReport, models.FileCategorySharedReport}).
 		WhereNull("deleted_at").
@@ -199,7 +199,7 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	positions, err := model.Query[models.Position]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("status", models.PositionStatusActive).
 		OrderBy("identifier").
 		Get(r)
@@ -208,7 +208,7 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("gm/turns/Show", inertia.Props{
-		"game":                game,
+		"game":                instance,
 		"turn":                turn,
 		"has_other_open_turn": hasOtherOpenTurn,
 		"next_label":          fmt.Sprintf("%d", nextSeq),
@@ -219,22 +219,22 @@ func Show(r *web.Request) *web.Response {
 }
 
 func Update(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("label", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("label", "This game instance is archived and cannot be changed.")
 	}
 
 	turn, err := model.FromRoute[models.Turn](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID {
+	if turn.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 	if !turn.Editable() {
@@ -258,7 +258,7 @@ func Update(r *web.Request) *web.Response {
 		if err := model.Save(ctx, &turn); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.update", "turn", &turn.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.update", "turn", &turn.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -266,5 +266,5 @@ func Update(r *web.Request) *web.Response {
 
 	inertia.Flash(r, "status", "Turn changes have been saved.")
 
-	return web.RedirectRoute("gm.turns.show", &game, &turn)
+	return web.RedirectRoute("gm.turns.show", &instance, &turn)
 }

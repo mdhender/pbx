@@ -29,22 +29,22 @@ func (f *AssignPosition) Rules() validation.Rules {
 }
 
 func Update(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("membership_id", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("membership_id", "This game instance is archived and cannot be changed.")
 	}
 
 	pos, err := model.FromRoute[models.Position](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if pos.GameID != game.ID {
+	if pos.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 
@@ -61,7 +61,7 @@ func Update(r *web.Request) *web.Response {
 		var notFound *db.NotFoundError
 		member, err := model.Query[models.Membership]().
 			WhereEq("id", form.MembershipID).
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("role", models.MembershipRolePlayer).
 			With("user").
 			First(r)
@@ -103,20 +103,20 @@ func Update(r *web.Request) *web.Response {
 		}
 
 		if form.MembershipID == 0 {
-			return models.RecordAudit(ctx, &actor.ID, &game.ID, "position.unassign", "position", &pos.ID, nil)
+			return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "position.unassign", "position", &pos.ID, nil)
 		}
 
 		assignment := models.PositionAssignment{
-			GameID:       game.ID,
-			PositionID:   pos.ID,
-			MembershipID: form.MembershipID,
-			AssignedBy:   &actor.ID,
-			AssignedAt:   now,
+			GameInstanceID: instance.ID,
+			PositionID:     pos.ID,
+			MembershipID:   form.MembershipID,
+			AssignedBy:     &actor.ID,
+			AssignedAt:     now,
 		}
 		if err := model.Create(ctx, &assignment); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "position.assign", "position", &pos.ID, map[string]int64{
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "position.assign", "position", &pos.ID, map[string]int64{
 			"membership_id": form.MembershipID,
 		})
 	})
@@ -130,5 +130,5 @@ func Update(r *web.Request) *web.Response {
 		inertia.Flash(r, "status", "Position control has been updated.")
 	}
 
-	return web.RedirectRoute("gm.players.index", &game)
+	return web.RedirectRoute("gm.players.index", &instance)
 }

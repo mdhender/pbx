@@ -46,16 +46,16 @@ func (f *StorePlayerInvitation) Rules() validation.Rules {
 }
 
 func Create(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
 	positions, err := model.Query[models.Position]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("status", models.PositionStatusActive).
 		OrderBy("identifier").
 		Get(r)
@@ -64,7 +64,7 @@ func Create(r *web.Request) *web.Response {
 	}
 
 	assigned, err := model.Query[models.PositionAssignment]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereNull("ended_at").
 		Get(r)
 	if err != nil {
@@ -85,22 +85,22 @@ func Create(r *web.Request) *web.Response {
 	settings, _ := models.CurrentSiteSettings(r)
 
 	return inertia.Render("gm/Invite", inertia.Props{
-		"game":                 game,
+		"game":                 instance,
 		"unassigned_positions": unassigned,
 		"default_days":         settings.InvitationLifetimeDays,
 	})
 }
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("email", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("email", "This game instance is archived and cannot be changed.")
 	}
 
 	form, err := r.Validate[StorePlayerInvitation]()
@@ -131,7 +131,7 @@ func Store(r *web.Request) *web.Response {
 		var notFound *db.NotFoundError
 		pos, err = model.Query[models.Position]().
 			WhereEq("id", form.PositionID).
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			First(r)
 		if errors.As(err, &notFound) {
 			return web.Invalid("position_id", "Select a valid position in this game.")
@@ -166,14 +166,14 @@ func Store(r *web.Request) *web.Response {
 		}
 	} else {
 		exists, err := model.Query[models.Position]().
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("identifier", newIdent).
 			Exists(r)
 		if err != nil {
 			return web.Fail(err)
 		}
 		if exists {
-			return web.Invalid("new_identifier", "A position with that identifier already exists in this game.")
+			return web.Invalid("new_identifier", "A position with that identifier already exists in this instance.")
 		}
 	}
 
@@ -186,32 +186,33 @@ func Store(r *web.Request) *web.Response {
 	err = db.Transaction(r, func(ctx context.Context) error {
 		if form.PositionID == 0 {
 			pos = models.Position{
-				GameID:      game.ID,
-				Identifier:  newIdent,
-				DisplayName: form.NewDisplayName,
-				Status:      models.PositionStatusActive,
+				GameInstanceID: instance.ID,
+				Identifier:     newIdent,
+				DisplayName:    form.NewDisplayName,
+				Status:         models.PositionStatusActive,
 			}
 			if err := model.Create(ctx, &pos); err != nil {
 				return err
 			}
-			if err := models.RecordAudit(ctx, &actor.ID, &game.ID, "position.create", "position", &pos.ID, nil); err != nil {
+			if err := models.RecordAudit(ctx, &actor.ID, &instance.GameID, "position.create", "position", &pos.ID, nil); err != nil {
 				return err
 			}
 		}
 
 		inv = models.Invitation{
-			TokenHash:  tokenHash,
-			Email:      form.Email,
-			GameID:     &game.ID,
-			Role:       &role,
-			PositionID: &pos.ID,
-			InvitedBy:  &actor.ID,
-			ExpiresAt:  expiresAt,
+			TokenHash:      tokenHash,
+			Email:          form.Email,
+			GameID:         &instance.GameID,
+			GameInstanceID: &instance.ID,
+			Role:           &role,
+			PositionID:     &pos.ID,
+			InvitedBy:      &actor.ID,
+			ExpiresAt:      expiresAt,
 		}
 		if err := model.Create(ctx, &inv); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "invitation.create", "invitation", &inv.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "invitation.create", "invitation", &inv.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -221,9 +222,13 @@ func Store(r *web.Request) *web.Response {
 	acceptURL := fmt.Sprintf("%s/invitations/accept?token=%s", baseURL, rawToken)
 
 	if form.SendEmail {
+		scopeName := instance.Name
+		if instance.Game != nil {
+			scopeName = instance.Game.Name + " · " + instance.Name
+		}
 		mailable := mails.InvitationMail{
 			SiteName:  settings.SiteName,
-			Scope:     fmt.Sprintf("%s · Player (%s)", game.Name, pos.Label()),
+			Scope:     fmt.Sprintf("%s · Player (%s)", scopeName, pos.Label()),
 			AcceptURL: acceptURL,
 			ExpiresAt: expiresAt,
 		}
@@ -235,15 +240,15 @@ func Store(r *web.Request) *web.Response {
 	inertia.Flash(r, "accept_url", acceptURL)
 	inertia.Flash(r, "status", "Player invitation created. Copy the one-time link below—it will not be shown again.")
 
-	return web.RedirectRoute("gm.players.index", &game)
+	return web.RedirectRoute("gm.players.index", &instance)
 }
 
 func Destroy(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -251,13 +256,13 @@ func Destroy(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if inv.GameID == nil || *inv.GameID != game.ID {
+	if inv.GameInstanceID == nil || *inv.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 
 	now := date.Now(r)
 	if !inv.Pending(now) {
-		return web.RedirectRoute("gm.players.index", &game)
+		return web.RedirectRoute("gm.players.index", &instance)
 	}
 
 	actor := models.CurrentUser(r)
@@ -266,7 +271,7 @@ func Destroy(r *web.Request) *web.Response {
 		if err := model.Save(ctx, &inv); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "invitation.revoke", "invitation", &inv.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "invitation.revoke", "invitation", &inv.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -274,5 +279,5 @@ func Destroy(r *web.Request) *web.Response {
 
 	inertia.Flash(r, "status", "The invitation has been revoked.")
 
-	return web.RedirectRoute("gm.players.index", &game)
+	return web.RedirectRoute("gm.players.index", &instance)
 }

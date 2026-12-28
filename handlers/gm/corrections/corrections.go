@@ -23,15 +23,15 @@ type CorrectReportForm struct {
 }
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("file", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("file", "This game instance is archived and cannot be changed.")
 	}
 
 	turn, err := model.FromRoute[models.Turn](r)
@@ -42,7 +42,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID || orig.GameID != game.ID || orig.TurnID == nil || *orig.TurnID != turn.ID {
+	if turn.GameInstanceID != instance.ID || orig.GameInstanceID != instance.ID || orig.TurnID == nil || *orig.TurnID != turn.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 	if turn.State != models.TurnStatePublished || orig.PublishedAt == nil || orig.DeletedAt != nil {
@@ -68,7 +68,7 @@ func Store(r *web.Request) *web.Response {
 	if form.File.Size > settings.MaxUploadBytes {
 		return web.Invalid("file", models.ErrFileTooLarge.Error())
 	}
-	if err := models.CheckGameQuota(r, &game, form.File.Size); err != nil {
+	if err := models.CheckInstanceQuota(r, &instance, form.File.Size); err != nil {
 		return web.Invalid("file", err.Error())
 	}
 
@@ -89,7 +89,7 @@ func Store(r *web.Request) *web.Response {
 	actor := models.CurrentUser(r)
 	now := date.Now(r)
 	err = db.Transaction(r, func(ctx context.Context) error {
-		key, digest, err := models.StoreBlob(ctx, game.ID, data)
+		key, digest, err := models.StoreBlob(ctx, instance.ID, data)
 		if err != nil {
 			return err
 		}
@@ -101,7 +101,7 @@ func Store(r *web.Request) *web.Response {
 
 		origID := orig.ID
 		replacement := models.GameFile{
-			GameID:         game.ID,
+			GameInstanceID: instance.ID,
 			TurnID:         &turn.ID,
 			PositionID:     orig.PositionID,
 			Category:       orig.Category,
@@ -118,7 +118,7 @@ func Store(r *web.Request) *web.Response {
 		if err := model.Create(ctx, &replacement); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "report.correct", "game_file", &replacement.ID, map[string]any{
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "report.correct", "game_file", &replacement.ID, map[string]any{
 			"replaces_file_id": orig.ID,
 			"reason":           reason,
 		})
@@ -128,5 +128,5 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "status", "The corrected report has been published as a new version.")
-	return web.RedirectRoute("gm.turns.show", &game, &turn)
+	return web.RedirectRoute("gm.turns.show", &instance, &turn)
 }

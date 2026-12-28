@@ -53,29 +53,29 @@ type AssignmentHistoryRow struct {
 }
 
 func Create(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
 	return inertia.Render("gm/PositionCreate", inertia.Props{
-		"game": game,
+		"game": instance,
 	})
 }
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("identifier", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("identifier", "This game instance is archived and cannot be changed.")
 	}
 
 	form, err := r.Validate[StorePosition]()
@@ -84,29 +84,29 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	exists, err := model.Query[models.Position]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("identifier", form.Identifier).
 		Exists(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if exists {
-		return web.Invalid("identifier", "A position with that identifier already exists in this game.")
+		return web.Invalid("identifier", "A position with that identifier already exists in this instance.")
 	}
 
 	actor := models.CurrentUser(r)
 	pos := models.Position{
-		GameID:      game.ID,
-		Identifier:  form.Identifier,
-		DisplayName: form.DisplayName,
-		Status:      models.PositionStatusActive,
+		GameInstanceID: instance.ID,
+		Identifier:     form.Identifier,
+		DisplayName:    form.DisplayName,
+		Status:         models.PositionStatusActive,
 	}
 
 	err = db.Transaction(r, func(ctx context.Context) error {
 		if err := model.Create(ctx, &pos); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "position.create", "position", &pos.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "position.create", "position", &pos.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -114,15 +114,15 @@ func Store(r *web.Request) *web.Response {
 
 	inertia.Flash(r, "status", "The position has been created.")
 
-	return web.RedirectRoute("gm.players.index", &game)
+	return web.RedirectRoute("gm.players.index", &instance)
 }
 
 func Edit(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -130,7 +130,7 @@ func Edit(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if pos.GameID != game.ID {
+	if pos.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 
@@ -159,29 +159,29 @@ func Edit(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("gm/PositionEdit", inertia.Props{
-		"game":     game,
+		"game":     instance,
 		"position": pos,
 		"history":  history,
 	})
 }
 
 func Update(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("status", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("status", "This game instance is archived and cannot be changed.")
 	}
 
 	pos, err := model.FromRoute[models.Position](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if pos.GameID != game.ID {
+	if pos.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 
@@ -222,12 +222,12 @@ func Update(r *web.Request) *web.Response {
 				Update(ctx, db.Values{"revoked_at": now, "updated_at": now}); err != nil {
 				return err
 			}
-			return models.RecordAudit(ctx, &actor.ID, &game.ID, "position.retire", "position", &pos.ID, nil)
+			return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "position.retire", "position", &pos.ID, nil)
 		}
 		if !wantRetired && wasRetired {
-			return models.RecordAudit(ctx, &actor.ID, &game.ID, "position.reactivate", "position", &pos.ID, nil)
+			return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "position.reactivate", "position", &pos.ID, nil)
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "position.update", "position", &pos.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "position.update", "position", &pos.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -239,5 +239,5 @@ func Update(r *web.Request) *web.Response {
 		inertia.Flash(r, "status", "Position changes have been saved.")
 	}
 
-	return web.RedirectRoute("gm.players.index", &game)
+	return web.RedirectRoute("gm.players.index", &instance)
 }

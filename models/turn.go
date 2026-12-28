@@ -21,20 +21,20 @@ const (
 type Turn struct {
 	model.Model
 
-	ID          int64      `json:"id"`
-	GameID      int64      `json:"game_id"`
-	Sequence    int        `json:"sequence"`
-	Label       string     `json:"label"`
-	State       string     `json:"state" db:",default"`
-	DeadlineAt  *time.Time `json:"deadline_at"`
-	OpenedAt    *time.Time `json:"opened_at"`
-	LockedAt    *time.Time `json:"locked_at"`
-	PublishedAt *time.Time `json:"published_at"`
-	ArchivedAt  *time.Time `json:"archived_at"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	ID             int64      `json:"id"`
+	GameInstanceID int64      `json:"game_instance_id"`
+	Sequence       int        `json:"sequence"`
+	Label          string     `json:"label"`
+	State          string     `json:"state" db:",default"`
+	DeadlineAt     *time.Time `json:"deadline_at"`
+	OpenedAt       *time.Time `json:"opened_at"`
+	LockedAt       *time.Time `json:"locked_at"`
+	PublishedAt    *time.Time `json:"published_at"`
+	ArchivedAt     *time.Time `json:"archived_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 
-	Game *Game `json:"game,omitzero" model:"belongs_to"`
+	GameInstance *GameInstance `json:"game_instance,omitzero" model:"belongs_to"`
 }
 
 func (t Turn) Editable() bool {
@@ -48,10 +48,10 @@ func (t Turn) AcceptingOrders(now time.Time, acceptLate bool) bool {
 	return t.DeadlineAt == nil || !now.After(*t.DeadlineAt) || acceptLate
 }
 
-func NextTurnSequence(ctx context.Context, gameID int64) (int, error) {
+func NextTurnSequence(ctx context.Context, gameInstanceID int64) (int, error) {
 	var notFound *db.NotFoundError
 	latest, err := model.Query[Turn]().
-		WhereEq("game_id", gameID).
+		WhereEq("game_instance_id", gameInstanceID).
 		OrderByDesc("sequence").
 		First(ctx)
 	if errors.As(err, &notFound) {

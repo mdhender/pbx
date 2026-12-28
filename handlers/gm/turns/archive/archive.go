@@ -16,22 +16,22 @@ import (
 )
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.ManageGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.ManageInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
-	if !game.Active() {
-		return web.Invalid("turn", "This game is archived and cannot be changed.")
+	if !instance.Active() {
+		return web.Invalid("turn", "This game instance is archived and cannot be changed.")
 	}
 
 	turn, err := model.FromRoute[models.Turn](r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if turn.GameID != game.ID {
+	if turn.GameInstanceID != instance.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 	if turn.State != models.TurnStatePublished {
@@ -46,7 +46,7 @@ func Store(r *web.Request) *web.Response {
 		if err := model.Save(ctx, &turn); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &actor.ID, &game.ID, "turn.archive", "turn", &turn.ID, nil)
+		return models.RecordAudit(ctx, &actor.ID, &instance.GameID, "turn.archive", "turn", &turn.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -54,5 +54,5 @@ func Store(r *web.Request) *web.Response {
 
 	inertia.Flash(r, "status", "The turn has been archived.")
 
-	return web.RedirectRoute("gm.turns.show", &game, &turn)
+	return web.RedirectRoute("gm.turns.show", &instance, &turn)
 }

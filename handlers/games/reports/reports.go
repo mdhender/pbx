@@ -13,11 +13,11 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.PlayGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.PlayInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -25,7 +25,7 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if gf.GameID != game.ID ||
+	if gf.GameInstanceID != instance.ID ||
 		(gf.Category != models.FileCategorySharedReport && gf.Category != models.FileCategoryPrivateReport) ||
 		gf.PublishedAt == nil ||
 		gf.DeletedAt != nil ||
@@ -39,7 +39,7 @@ func Show(r *web.Request) *web.Response {
 		}
 		user := models.CurrentUser(r)
 		membership, err := model.Query[models.Membership]().
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("user_id", user.ID).
 			WhereEq("role", models.MembershipRolePlayer).
 			First(r)
@@ -48,7 +48,7 @@ func Show(r *web.Request) *web.Response {
 		}
 
 		everHeld, err := model.Query[models.PositionAssignment]().
-			WhereEq("game_id", game.ID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("position_id", *gf.PositionID).
 			WhereEq("membership_id", membership.ID).
 			Exists(r)

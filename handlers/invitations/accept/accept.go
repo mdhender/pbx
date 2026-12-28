@@ -248,20 +248,20 @@ func applyInvitationInTx(ctx context.Context, inv *models.Invitation, user *mode
 		}
 	}
 
-	if inv.GameID != nil && inv.Role != nil {
-		game, err := model.Find[models.Game](ctx, *inv.GameID)
+	if inv.GameInstanceID != nil && inv.Role != nil && *inv.Role == models.MembershipRolePlayer {
+		instance, err := model.Find[models.GameInstance](ctx, *inv.GameInstanceID)
 		if err != nil {
 			return err
 		}
-		if !game.Active() {
+		if !instance.Active() {
 			return errGameArchived
 		}
 
 		var notFound *db.NotFoundError
 		existing, err := model.Query[models.Membership]().
-			WhereEq("game_id", *inv.GameID).
+			WhereEq("game_instance_id", instance.ID).
 			WhereEq("user_id", user.ID).
-			WhereEq("role", *inv.Role).
+			WhereEq("role", models.MembershipRolePlayer).
 			First(ctx)
 		if err != nil && !errors.As(err, &notFound) {
 			return err
@@ -275,11 +275,13 @@ func applyInvitationInTx(ctx context.Context, inv *models.Invitation, user *mode
 			}
 			membership = existing
 		} else {
+			instID := instance.ID
 			membership = models.Membership{
-				GameID: *inv.GameID,
-				UserID: user.ID,
-				Role:   *inv.Role,
-				Status: models.MembershipStatusActive,
+				GameID:         instance.GameID,
+				GameInstanceID: &instID,
+				UserID:         user.ID,
+				Role:           models.MembershipRolePlayer,
+				Status:         models.MembershipStatusActive,
 			}
 			if err := model.Create(ctx, &membership); err != nil {
 				return err
@@ -308,14 +310,49 @@ func applyInvitationInTx(ctx context.Context, inv *models.Invitation, user *mode
 				}
 			} else {
 				pa := models.PositionAssignment{
-					GameID:       *inv.GameID,
-					PositionID:   pos.ID,
-					MembershipID: membership.ID,
-					AssignedAt:   now,
+					GameInstanceID: instance.ID,
+					PositionID:     pos.ID,
+					MembershipID:   membership.ID,
+					AssignedAt:     now,
 				}
 				if err := model.Create(ctx, &pa); err != nil {
 					return err
 				}
+			}
+		}
+	} else if inv.GameID != nil && inv.Role != nil && *inv.Role == models.MembershipRoleGamemaster {
+		game, err := model.Find[models.Game](ctx, *inv.GameID)
+		if err != nil {
+			return err
+		}
+		if !game.Active() {
+			return errGameArchived
+		}
+
+		var notFound *db.NotFoundError
+		existing, err := model.Query[models.Membership]().
+			WhereEq("game_id", game.ID).
+			WhereEq("user_id", user.ID).
+			WhereEq("role", models.MembershipRoleGamemaster).
+			First(ctx)
+		if err != nil && !errors.As(err, &notFound) {
+			return err
+		}
+		if err == nil {
+			existing.Status = models.MembershipStatusActive
+			existing.RetiredAt = nil
+			if err := model.Save(ctx, &existing); err != nil {
+				return err
+			}
+		} else {
+			membership := models.Membership{
+				GameID: game.ID,
+				UserID: user.ID,
+				Role:   models.MembershipRoleGamemaster,
+				Status: models.MembershipStatusActive,
+			}
+			if err := model.Create(ctx, &membership); err != nil {
+				return err
 			}
 		}
 	}

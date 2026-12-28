@@ -9,7 +9,7 @@ import { Input } from '@/components/catalyst/input';
 import { Select } from '@/components/catalyst/select';
 import { Text } from '@/components/catalyst/text';
 import GmLayout from '@/layouts/GmLayout';
-import type { Game } from '@/types';
+import type { GameInstance } from '@/types';
 
 type UnassignedPosition = {
     id: number;
@@ -18,7 +18,7 @@ type UnassignedPosition = {
 };
 
 type InviteProps = {
-    game: Game;
+    game: GameInstance;
     unassigned_positions: UnassignedPosition[];
     default_days: number;
 };

@@ -24,11 +24,11 @@ type UploadOrders struct {
 }
 
 func Store(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.SubmitOrders(&game)); err != nil {
+	if err := auth.Authorize(r, policies.SubmitOrders(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -45,7 +45,7 @@ func Store(r *web.Request) *web.Response {
 
 	user := models.CurrentUser(r)
 	membership, err := model.Query[models.Membership]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("user_id", user.ID).
 		WhereEq("role", models.MembershipRolePlayer).
 		WhereEq("status", models.MembershipStatusActive).
@@ -55,7 +55,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	holdsPosition, err := model.Query[models.PositionAssignment]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("position_id", form.PositionID).
 		WhereEq("membership_id", membership.ID).
 		WhereNull("ended_at").
@@ -69,7 +69,7 @@ func Store(r *web.Request) *web.Response {
 
 	var notFound *db.NotFoundError
 	turn, err := model.Query[models.Turn]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("state", models.TurnStateOpen).
 		First(r)
 	if errors.As(err, &notFound) {
@@ -80,8 +80,8 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	now := date.Now(r)
-	if !turn.AcceptingOrders(now, game.AcceptLateOrders) {
-		return web.Invalid("files", "The submission deadline has passed and this game does not accept late orders.")
+	if !turn.AcceptingOrders(now, instance.AcceptLateOrders) {
+		return web.Invalid("files", "The submission deadline has passed and this instance does not accept late orders.")
 	}
 
 	settings, _ := models.CurrentSiteSettings(r)
@@ -126,14 +126,14 @@ func Store(r *web.Request) *web.Response {
 		})
 	}
 
-	if err := models.CheckGameQuota(r, &game, totalBytes); err != nil {
+	if err := models.CheckInstanceQuota(r, &instance, totalBytes); err != nil {
 		return web.Invalid("files", err.Error())
 	}
 
 	replacedAny := false
 	err = db.Transaction(r, func(ctx context.Context) error {
 		for _, up := range uploads {
-			key, digest, err := models.StoreBlob(ctx, game.ID, up.data)
+			key, digest, err := models.StoreBlob(ctx, instance.ID, up.data)
 			if err != nil {
 				return err
 			}
@@ -141,7 +141,7 @@ func Store(r *web.Request) *web.Response {
 			version := 1
 			var replacesID *int64
 			existing, err := model.Query[models.GameFile]().
-				WhereEq("game_id", game.ID).
+				WhereEq("game_instance_id", instance.ID).
 				WhereEq("turn_id", turn.ID).
 				WhereEq("position_id", form.PositionID).
 				WhereEq("category", models.FileCategoryOrder).
@@ -163,7 +163,7 @@ func Store(r *web.Request) *web.Response {
 			}
 
 			gf := models.GameFile{
-				GameID:         game.ID,
+				GameInstanceID: instance.ID,
 				TurnID:         &turn.ID,
 				PositionID:     &form.PositionID,
 				Category:       models.FileCategoryOrder,
@@ -179,7 +179,7 @@ func Store(r *web.Request) *web.Response {
 			if err := model.Create(ctx, &gf); err != nil {
 				return err
 			}
-			if err := models.RecordAudit(ctx, &user.ID, &game.ID, "order.upload", "game_file", &gf.ID, nil); err != nil {
+			if err := models.RecordAudit(ctx, &user.ID, &instance.GameID, "order.upload", "game_file", &gf.ID, nil); err != nil {
 				return err
 			}
 		}
@@ -195,15 +195,15 @@ func Store(r *web.Request) *web.Response {
 		inertia.Flash(r, "status", "Your orders have been received.")
 	}
 
-	return web.RedirectRoute("games.show", &game)
+	return web.RedirectRoute("games.show", &instance)
 }
 
 func Show(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.PlayGame(&game)); err != nil {
+	if err := auth.Authorize(r, policies.PlayInstance(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -211,13 +211,13 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if gf.GameID != game.ID || gf.Category != models.FileCategoryOrder || gf.PositionID == nil || gf.PurgedAt != nil {
+	if gf.GameInstanceID != instance.ID || gf.Category != models.FileCategoryOrder || gf.PositionID == nil || gf.PurgedAt != nil {
 		return web.Abort(http.StatusNotFound)
 	}
 
 	user := models.CurrentUser(r)
 	membership, err := model.Query[models.Membership]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("user_id", user.ID).
 		WhereEq("role", models.MembershipRolePlayer).
 		First(r)
@@ -226,7 +226,7 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	everHeld, err := model.Query[models.PositionAssignment]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("position_id", *gf.PositionID).
 		WhereEq("membership_id", membership.ID).
 		Exists(r)
@@ -241,11 +241,11 @@ func Show(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	game, err := model.FromRoute[models.Game](r)
+	instance, err := models.InstanceFromRoute(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, policies.SubmitOrders(&game)); err != nil {
+	if err := auth.Authorize(r, policies.SubmitOrders(&instance)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -253,13 +253,13 @@ func Destroy(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if gf.GameID != game.ID || gf.Category != models.FileCategoryOrder || gf.PositionID == nil || gf.TurnID == nil || gf.DeletedAt != nil {
+	if gf.GameInstanceID != instance.ID || gf.Category != models.FileCategoryOrder || gf.PositionID == nil || gf.TurnID == nil || gf.DeletedAt != nil {
 		return web.Abort(http.StatusNotFound)
 	}
 
 	user := models.CurrentUser(r)
 	membership, err := model.Query[models.Membership]().
-		WhereEq("game_id", game.ID).
+		WhereEq("game_instance_id", instance.ID).
 		WhereEq("user_id", user.ID).
 		WhereEq("role", models.MembershipRolePlayer).
 		WhereEq("status", models.MembershipStatusActive).
@@ -285,7 +285,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	now := date.Now(r)
-	if !turn.AcceptingOrders(now, game.AcceptLateOrders) {
+	if !turn.AcceptingOrders(now, instance.AcceptLateOrders) {
 		return web.Invalid("order", "Orders cannot be deleted after the turn is locked or closed.")
 	}
 
@@ -294,7 +294,7 @@ func Destroy(r *web.Request) *web.Response {
 		if err := model.Save(ctx, &gf); err != nil {
 			return err
 		}
-		return models.RecordAudit(ctx, &user.ID, &game.ID, "order.delete", "game_file", &gf.ID, nil)
+		return models.RecordAudit(ctx, &user.ID, &instance.GameID, "order.delete", "game_file", &gf.ID, nil)
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -302,5 +302,5 @@ func Destroy(r *web.Request) *web.Response {
 
 	inertia.Flash(r, "status", "The order file has been removed from your current submission.")
 
-	return web.RedirectRoute("games.show", &game)
+	return web.RedirectRoute("games.show", &instance)
 }
