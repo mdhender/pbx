@@ -108,6 +108,7 @@ export type SharedProps = {
     status?: string | null;
     auth: {
         user: User | null;
+        impersonator: User | null;
         can: {
             admin: boolean;
         };

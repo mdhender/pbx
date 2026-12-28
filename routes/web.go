@@ -18,6 +18,7 @@ import (
 	adminaudit "app/handlers/admin/audit"
 	admingamemasters "app/handlers/admin/gamemasters"
 	admingames "app/handlers/admin/games"
+	adminimpersonation "app/handlers/admin/impersonation"
 	admininvitations "app/handlers/admin/invitations"
 	admininvitationsreissue "app/handlers/admin/invitations/reissue"
 	adminoverview "app/handlers/admin/overview"
@@ -78,6 +79,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Post("/logout", sessions.Destroy).Name("logout")
+		route.Delete("/impersonation", adminimpersonation.Destroy).Name("impersonation.destroy")
 		route.Get("/dashboard", dashboard.Show).Name("dashboard")
 
 		route.Get("/account", accountprofile.Edit).Name("account.profile.edit")
@@ -101,6 +103,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Get("/accounts/{user}/edit", adminaccounts.Edit).Name("admin.accounts.edit")
 			route.Patch("/accounts/{user}", adminaccounts.Update).Name("admin.accounts.update")
 			route.Post("/accounts/{user}/password-reset", adminpasswordresets.Store).Name("admin.accounts.password-reset")
+			route.Post("/accounts/{user}/impersonate", adminimpersonation.Store).Name("admin.accounts.impersonate")
 
 			route.Get("/games", admingames.Index).Name("admin.games.index")
 			route.Get("/games/create", admingames.Create).Name("admin.games.create")

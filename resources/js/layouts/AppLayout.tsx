@@ -18,6 +18,7 @@ import {
 import { router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { Avatar } from '@/components/catalyst/avatar';
+import { Button } from '@/components/catalyst/button';
 import {
     Dropdown,
     DropdownButton,
@@ -107,7 +108,9 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
                                     <DropdownDivider />
                                     <DropdownItem onClick={() => router.post('/logout')}>
                                         <ArrowRightStartOnRectangleIcon />
-                                        <DropdownLabel>Sign out</DropdownLabel>
+                                        <DropdownLabel>
+                                            {auth.impersonator ? 'Stop impersonating' : 'Sign out'}
+                                        </DropdownLabel>
                                     </DropdownItem>
                                 </DropdownMenu>
                             </Dropdown>
@@ -237,7 +240,9 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
                                     <DropdownDivider />
                                     <DropdownItem onClick={() => router.post('/logout')}>
                                         <ArrowRightStartOnRectangleIcon />
-                                        <DropdownLabel>Sign out</DropdownLabel>
+                                        <DropdownLabel>
+                                            {auth.impersonator ? 'Stop impersonating' : 'Sign out'}
+                                        </DropdownLabel>
                                     </DropdownItem>
                                 </DropdownMenu>
                             </Dropdown>
@@ -251,6 +256,18 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
                 </Sidebar>
             }
         >
+            {auth.impersonator && auth.user && (
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                    <div>
+                        Impersonating <strong>{auth.user.name}</strong> ({auth.user.email}) — signed in as{' '}
+                        <strong>{auth.impersonator.name}</strong>.
+                    </div>
+                    <Button outline onClick={() => router.delete('/impersonation')}>
+                        Stop impersonating
+                    </Button>
+                </div>
+            )}
+
             {typeof notice === 'string' && notice.length > 0 && (
                 <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
                     {notice}

@@ -86,8 +86,9 @@ func Edit(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("admin/accounts/Edit", inertia.Props{
-		"account":     target,
-		"can.suspend": policies.SuspendUser(&target).Allowed,
+		"account":         target,
+		"can.suspend":     policies.SuspendUser(&target).Allowed,
+		"can.impersonate": policies.ImpersonateUser(&target).Allowed,
 	})
 }
 

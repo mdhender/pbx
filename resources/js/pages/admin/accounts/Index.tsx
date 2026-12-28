@@ -75,9 +75,19 @@ export default function Index({ users, filters }: IndexProps) {
                                 )}
                             </TableCell>
                             <TableCell className="text-right">
-                                <Button plain href={`/admin/accounts/${user.id}/edit`}>
-                                    Edit
-                                </Button>
+                                <div className="flex justify-end gap-2">
+                                    {!user.is_admin && !user.suspended_at && (
+                                        <Button
+                                            plain
+                                            onClick={() => router.post(`/admin/accounts/${user.id}/impersonate`)}
+                                        >
+                                            Impersonate
+                                        </Button>
+                                    )}
+                                    <Button plain href={`/admin/accounts/${user.id}/edit`}>
+                                        Edit
+                                    </Button>
+                                </div>
                             </TableCell>
                         </TableRow>
                     ))}

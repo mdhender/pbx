@@ -15,6 +15,7 @@ type EditProps = {
     account: User;
     can: {
         suspend: boolean;
+        impersonate: boolean;
     };
 };
 
@@ -83,6 +84,14 @@ export default function Edit({ account, can }: EditProps) {
                                 Back to accounts
                             </Button>
                             <div className="flex gap-3">
+                                {can.impersonate && (
+                                    <Button
+                                        outline
+                                        onClick={() => router.post(`/admin/accounts/${account.id}/impersonate`)}
+                                    >
+                                        Impersonate
+                                    </Button>
+                                )}
                                 {!account.suspended_at && (
                                     <Button outline onClick={() => setResetOpen(true)}>
                                         Send password reset

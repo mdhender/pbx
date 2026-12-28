@@ -13,6 +13,7 @@ import (
 	"app/database/migrations"
 	"app/database/schema"
 	"app/database/seeders"
+	adminimpersonation "app/handlers/admin/impersonation"
 	"app/jobs"
 	"app/listeners"
 	"app/models"
@@ -68,9 +69,10 @@ func share(r *web.Request) (inertia.Props, error) {
 	}
 
 	return inertia.Props{
-		"name":           siteName,
-		"status":         r.Session().Get("status"),
-		"auth.user":      models.CurrentUser(r),
-		"auth.can.admin": policies.AccessAdmin().Allowed,
+		"name":              siteName,
+		"status":            r.Session().Get("status"),
+		"auth.user":         models.CurrentUser(r),
+		"auth.impersonator": adminimpersonation.Impersonator(r),
+		"auth.can.admin":    policies.AccessAdmin().Allowed,
 	}, nil
 }
