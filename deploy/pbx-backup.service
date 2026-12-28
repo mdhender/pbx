@@ -1,0 +1,13 @@
+[Unit]
+Description=PBX (PBeM Exchange) consistent daily backup
+
+[Service]
+Type=oneshot
+User=pbx
+Group=pbx
+WorkingDirectory=/opt/pbx
+ExecStart=/opt/pbx/app pbx:backup --dir /opt/pbx/backups --keep 14
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+UMask=0077

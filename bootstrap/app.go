@@ -16,6 +16,7 @@ import (
 	"app/jobs"
 	"app/listeners"
 	"app/models"
+	"app/policies"
 	"app/resources"
 	"app/routes"
 	"app/services"
@@ -29,12 +30,19 @@ func Options() laravel.Options {
 			Channels: routes.Channels,
 			Health:   "/up",
 		},
+		Users: []laravel.UserProvider{
+			laravel.Users[models.User](models.Users{}),
+		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.TrustedProxies = []string{"127.0.0.1", "::1"}
 			m.Web.Append(auth.Session[models.User]{})
+			m.Tokens = true
+			m.TokenPrefix = "pbx_"
 
 			m.Web.Append(inertia.Middleware{
-				Share:     share,
-				ErrorPage: "Error",
+				Share:          share,
+				ErrorPage:      "Error",
+				EncryptHistory: true,
 			})
 		},
 		Views: resources.Views,
@@ -54,8 +62,15 @@ func Options() laravel.Options {
 }
 
 func share(r *web.Request) (inertia.Props, error) {
+	siteName := config.From(r).App.Name
+	if settings, err := models.CurrentSiteSettings(r); err == nil && settings.SiteName != "" {
+		siteName = settings.SiteName
+	}
+
 	return inertia.Props{
-		"name":   config.From(r).App.Name,
-		"status": r.Session().Get("status"),
+		"name":           siteName,
+		"status":         r.Session().Get("status"),
+		"auth.user":      models.CurrentUser(r),
+		"auth.can.admin": policies.AccessAdmin().Allowed,
 	}, nil
 }

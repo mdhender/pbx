@@ -1,0 +1,12 @@
+[Unit]
+Description=PBX (PBeM Exchange) scheduled tasks
+
+[Service]
+Type=oneshot
+User=pbx
+Group=pbx
+WorkingDirectory=/opt/pbx
+ExecStart=/opt/pbx/app schedule:run
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

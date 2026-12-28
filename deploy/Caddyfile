@@ -1,0 +1,25 @@
+# Append to /etc/caddy/Caddyfile on dolpher after the other sites; do not
+# replace that file or modify existing site blocks.
+#
+# Security note: Caddy MUST NEVER serve /opt/pbx/storage directly. Every file
+# download passes through authorization checks in pbx.
+#
+# PBX (pbx.service). The port must match SERVER_PORT in /opt/pbx/.env.
+pbx.pbbgaming.com {
+    encode zstd gzip
+
+    request_body {
+        max_size 256MB
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    }
+
+    reverse_proxy 127.0.0.1:18446 {
+        transport http {
+            read_timeout 120s
+            write_timeout 120s
+        }
+    }
+}

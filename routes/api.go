@@ -1,16 +1,34 @@
 package routes
 
 import (
-	laravel "go.laravel.com"
+	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
+
+	apigames "app/handlers/api/games"
+	apiimports "app/handlers/api/imports"
+	apiturns "app/handlers/api/turns"
+	apiuser "app/handlers/api/user"
+	gmexports "app/handlers/gm/exports"
 )
 
 func API(route *routing.Router, cfg *config.Config) {
-	route.Get("/version", version)
-}
+	route.Prefix("/v1").Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
+		route.Get("/user", apiuser.Show)
+		route.Get("/games", apigames.Index)
 
-func version(*web.Request) *web.Response {
-	return web.JSON(map[string]string{"laravel": laravel.Version})
+		route.Get("/games/{game}/turns", apiturns.Index)
+		route.Post("/games/{game}/turns", apiturns.Store)
+		route.Get("/games/{game}/turns/{turn}", apiturns.Show)
+		route.Post("/games/{game}/turns/{turn}/open", apiturns.Open)
+		route.Post("/games/{game}/turns/{turn}/lock", apiturns.Lock)
+		route.Post("/games/{game}/turns/{turn}/reopen", apiturns.Reopen)
+		route.Post("/games/{game}/turns/{turn}/publish", apiturns.Publish)
+		route.Post("/games/{game}/turns/{turn}/archive", apiturns.Archive)
+
+		route.Get("/games/{game}/turns/{turn}/orders.zip", gmexports.Download)
+		route.Post("/games/{game}/turns/{turn}/reports/import", apiimports.Store).
+			Limits(web.Limits{Uploads: 100 << 20})
+	})
 }

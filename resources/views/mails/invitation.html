@@ -1,0 +1,16 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>You have been invited to {{.SiteName}}</h1>
+<p>
+    You have been invited to join <strong>{{.SiteName}}</strong> ({{.Scope}}).
+</p>
+<p>
+    This link can be used once and expires on {{.ExpiresAt.UTC.Format "January 2, 2006 at 15:04 UTC"}}.
+</p>
+
+{{template "mail::button" (dict
+    "Label" "Accept invitation"
+    "URL" .AcceptURL
+)}}
+{{end}}
