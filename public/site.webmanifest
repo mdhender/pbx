@@ -1,0 +1,21 @@
+{
+    "name": "PBeM Exchange",
+    "short_name": "PBX",
+    "icons": [
+        {
+            "src": "/web-app-manifest-192x192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/web-app-manifest-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        }
+    ],
+    "theme_color": "#18181b",
+    "background_color": "#18181b",
+    "display": "standalone"
+}
