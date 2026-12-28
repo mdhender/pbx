@@ -14,10 +14,10 @@ import (
 )
 
 type sessionRow struct {
-	ID           string  `db:"id"`
-	IPAddress    *string `db:"ip_address"`
-	UserAgent    *string `db:"user_agent"`
-	LastActivity int64   `db:"last_activity"`
+	ID           string    `db:"id"`
+	IPAddress    *string   `db:"ip_address"`
+	UserAgent    *string   `db:"user_agent"`
+	LastActivity time.Time `db:"last_activity"`
 }
 
 type SessionItem struct {
@@ -61,7 +61,7 @@ func Index(r *web.Request) *web.Response {
 			ID:           row.ID,
 			IPAddress:    row.IPAddress,
 			UserAgent:    row.UserAgent,
-			LastActivity: time.Unix(row.LastActivity, 0).UTC(),
+			LastActivity: row.LastActivity.UTC(),
 			Current:      row.ID == currentID,
 		})
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"testing"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -114,4 +115,49 @@ func TestAdminPoliciesEnforceLastAdminAndNoSelfRevoke(t *testing.T) {
 	if err := policies.RevokeAdmin(&admin1)(client.Context(), &admin2); err != nil {
 		t.Fatalf("expected admin2 to be allowed to revoke admin1, got %v", err)
 	}
+}
+
+func TestUserCanListAndRevokeSessions(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	other := client.Create(factories.User)
+
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := db.Table("sessions").Insert(client.Context(), db.Values{
+		"id":            "other-device-session",
+		"user_id":       user.ID,
+		"ip_address":    "192.0.2.10",
+		"user_agent":    "TestBrowser/1.0",
+		"payload":       "{}",
+		"last_activity": now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&user).
+		Get("/account/sessions").
+		AssertOK().
+		AssertInertia("account/Sessions").
+		AssertPropCount("sessions", 1)
+
+	// Another user cannot revoke this session.
+	client.ActingAs(&other).
+		From("/account/sessions").
+		Delete("/account/sessions/other-device-session").
+		AssertRedirect("/account/sessions")
+
+	client.AssertDatabaseHas("sessions", db.Values{
+		"id":      "other-device-session",
+		"user_id": user.ID,
+	})
+
+	// Owner can revoke it.
+	client.ActingAs(&user).
+		From("/account/sessions").
+		Delete("/account/sessions/other-device-session").
+		AssertRedirect("/account/sessions")
+
+	client.AssertDatabaseMissing("sessions", db.Values{
+		"id": "other-device-session",
+	})
 }
